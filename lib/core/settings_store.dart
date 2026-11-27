@@ -132,9 +132,16 @@ enum LiquidGlassSetting {
   const LiquidGlassSetting(this.label);
   final String label;
 
+  /// 未设置时的默认档位。
+  ///
+  /// 默认给极致：液态玻璃是这个界面最能体现设计意图的部分，
+  /// 默认关闭的话，新用户永远看不到它——需要主动去设置里翻才会发现。
+  /// 不喜欢的用户可以降到标准或关闭。
+  static const initial = ultra;
+
   static LiquidGlassSetting fromName(String? name) => values.firstWhere(
         (e) => e.name == name,
-        orElse: () => none,
+        orElse: () => initial,
       );
 }
 

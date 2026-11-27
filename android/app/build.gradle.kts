@@ -59,19 +59,6 @@ android {
         }
     }
 
-    // 按 ABI 分卷出包。prism_ui 等依赖会把 x86_64 的 .so 一起带进来
-    // （约 19MB），而 flutter 的 --target-platform 不会剔除它们；
-    // abiFilters 在这里也不生效。splits 是 Gradle 的原生做法，
-    // 能真正产出只含单架构的 APK。
-    splits {
-        abi {
-            isEnable = true
-            reset()
-            include("arm64-v8a", "x86_64")
-            isUniversalApk = false
-        }
-    }
-
     buildTypes {
         release {
             signingConfig = if (keystorePropertiesFile.exists()) {
