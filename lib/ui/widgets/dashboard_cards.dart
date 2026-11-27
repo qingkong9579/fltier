@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
@@ -7,10 +9,7 @@ import '../../model/node_info.dart';
 import '../icons/app_glyphs.dart';
 import '../status_colors.dart';
 
-/// 仪表盘卡片种类。
-///
-/// 顺序即显示顺序，用户可在编辑模式里重排；可见性也可单独开关。
-/// 加新卡片只需在这里加一项并在 `_cardOf` 里给内容。
+/// 仪表盘卡片种类。顺序即显示顺序，可在编辑模式里重排。
 enum DashboardCardKind { status, speed, node, vpn }
 
 extension on DashboardCardKind {
@@ -29,18 +28,24 @@ extension on DashboardCardKind {
       };
 }
 
+/// 摇摆动画参数，取自 FlClash：每张卡相位错开、幅度相同，
+/// 整体像一排被轻轻拨动的卡片。
+const _swayLoop = Duration(milliseconds: 2600);
+const _swayTurn = 0.0075;   // 弧度
+const _swayBob = 1.6;       // dp
+const _swayPhaseStep = 0.9;
+
 /// 仪表盘。
 ///
-/// 照 FlClash 的 dashboard：常态显示卡片，右上角铅笔进入**编辑模式**；
-/// 编辑态下标题变成「编辑仪表盘」，卡片可拖动重排、可移除，
-/// 顶部用对勾退出（与 FlClash 的 confirmationAction 一致）。
+/// 编辑态照 FlClash 的 dashboard：**原地编辑真实卡片**，而不是换成一份
+/// 简化的列表。卡片会轻微摇摆、右上角带移除按钮，长按可拖动换位。
+/// 这样用户在编辑时看到的就是最终样子。
 class DashboardView extends StatefulWidget {
   const DashboardView({
     super.key,
     required this.core,
     this.onToggle,
     this.editing = false,
-    this.onEditingChanged,
     this.order = const [
       DashboardCardKind.status,
       DashboardCardKind.speed,
@@ -53,14 +58,9 @@ class DashboardView extends StatefulWidget {
 
   final CoreController core;
   final VoidCallback? onToggle;
-
-  /// 由父级持有，这样顶栏的铅笔/对勾能驱动它。
   final bool editing;
-  final ValueChanged<bool>? onEditingChanged;
-
   final List<DashboardCardKind> order;
   final Set<DashboardCardKind> hidden;
-
   final void Function(List<DashboardCardKind> order, Set<DashboardCardKind> hidden)?
       onLayoutChanged;
 
@@ -68,171 +68,305 @@ class DashboardView extends StatefulWidget {
   State<DashboardView> createState() => _DashboardViewState();
 }
 
-class _DashboardViewState extends State<DashboardView> {
+class _DashboardViewState extends State<DashboardView>
+    with SingleTickerProviderStateMixin {
   late List<DashboardCardKind> _order = [...widget.order];
   late Set<DashboardCardKind> _hidden = {...widget.hidden};
+  late final _sway = AnimationController(vsync: this, duration: _swayLoop);
 
-  void _commit() => widget.onLayoutChanged?.call(_order, _hidden);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 关闭系统动画时不要空转
+    if (context.disableAnimations) {
+      _sway.stop();
+    } else if (!_sway.isAnimating) {
+      _sway.repeat();
+    }
+  }
 
   @override
   void didUpdateWidget(DashboardView old) {
     super.didUpdateWidget(old);
-    // 父级换了一份顺序时同步，避免编辑态出现陈旧列表
     if (old.order != widget.order) _order = [...widget.order];
     if (old.hidden != widget.hidden) _hidden = {...widget.hidden};
   }
 
   @override
+  void dispose() {
+    _sway.dispose();
+    super.dispose();
+  }
+
+  void _commit() => widget.onLayoutChanged?.call(_order, _hidden);
+
+  /// 卡片内容。编辑态里被 AbsorbPointer 包住，避免误触。
+  Widget _cardOf(DashboardCardKind kind) {
+    return switch (kind) {
+        DashboardCardKind.status =>
+          _StatusCard(core: widget.core, onToggle: widget.onToggle),
+        DashboardCardKind.speed => _NetworkSpeedCard(core: widget.core),
+        DashboardCardKind.node => _NodeCard(core: widget.core),
+        DashboardCardKind.vpn =>
+          _QuickSwitchCard(core: widget.core, onToggle: widget.onToggle),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
     final visible = _order.where((k) => !_hidden.contains(k)).toList();
+    final hiddenList = _order.where(_hidden.contains).toList();
+
+    // 编辑态直接用 PrismReorderableListView 作为唯一滚动容器。
+    //
+    // 之前把它塞进外层 ListView 的 SizedBox 里：两个可滚动组件的指针事件
+    // 会互相争抢，内层 SliverReorderableList 拿不到长按，拖动完全无响应。
+    // 让可重排列表自己滚，手势才归它。
+    if (widget.editing) {
+      // 照 FlClash 的结构：一个 CustomScrollView + SliverMainAxisGroup，
+      // 里面并排放「可拖动卡片」与「可添加卡片」两个 sliver。
+      //
+      // 之前我把两者塞进同一个 ReorderableList、靠 index 区分：
+      // 隐藏项会跟着一起被拖动，还得手工守卫索引。分成两个 sliver 后
+      // 各自职责单一，可拖动的那部分永远是连续的可见卡片。
+      return CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              context.contentTopPadding + 26,
+              16,
+              120,
+            ),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      '长按卡片拖动排序，点右上角移除',
+                      style: AppTextStyle.footnote.of(context).copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+                // 可见卡片：可拖动、可移除
+                SliverReorderableList(
+                  itemCount: visible.length,
+                  itemBuilder: (ctx, i) {
+                    final kind = visible[i];
+                    return Padding(
+                      key: ValueKey(kind),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _EditableCard(
+                        index: i,
+                        sway: _sway,
+                        seed: kind.index,
+                        onRemove: () => setState(() {
+                          _hidden.add(kind);
+                          _commit();
+                        }),
+                        child: _cardOf(kind),
+                      ),
+                    );
+                  },
+                  proxyDecorator: (child, index, animation) => _LiftedCard(
+                    animation: animation,
+                    child: _cardOf(visible[index]),
+                  ),
+                  onReorderItem: (oldIndex, newIndex) {
+                    setState(() {
+                      final moved = _order.removeAt(oldIndex);
+                      final target =
+                          newIndex > oldIndex ? newIndex - 1 : newIndex;
+                      _order.insert(target, moved);
+                    });
+                    _commit();
+                  },
+                ),
+                // 已隐藏：独立的一段，不可拖动
+                if (hiddenList.isNotEmpty)
+                  SliverList.list(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+                        child: Text(
+                          '已隐藏',
+                          style: AppTextStyle.subheadline.of(context).copyWith(
+                              color:
+                                  Theme.of(context).colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                      for (final kind in hiddenList)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: _HiddenRow(
+                            kind: kind,
+                            label: kind.label,
+                            glyph: kind.glyph,
+                            onAdd: () => setState(() {
+                              _hidden.remove(kind);
+                              _commit();
+                            }),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    // 非编辑态：普通列表
     return ListView(
       padding: EdgeInsets.fromLTRB(16, context.contentTopPadding, 16, 120),
       children: [
-        if (widget.editing) ...[
-          _EditableList(
-            order: _order,
-            hidden: _hidden,
-            core: widget.core,
-            onReorder: (oldIndex, newIndex) {
-              setState(() {
-                final moved = _order.removeAt(oldIndex);
-                final target = newIndex > oldIndex ? newIndex - 1 : newIndex;
-                _order.insert(target, moved);
-              });
-              _commit();
-            },
-            onToggleHidden: (kind, show) {
-              setState(() {
-                if (show) {
-                  _hidden.remove(kind);
-                } else {
-                  _hidden.add(kind);
-                }
-              });
-              _commit();
-            },
-          ),
-        ] else
-          for (final kind in visible) ...[
-            switch (kind) {
-              DashboardCardKind.status =>
-                _StatusCard(core: widget.core, onToggle: widget.onToggle),
-              DashboardCardKind.speed => _NetworkSpeedCard(core: widget.core),
-              DashboardCardKind.node => _NodeCard(core: widget.core),
-              DashboardCardKind.vpn =>
-                _QuickSwitchCard(core: widget.core, onToggle: widget.onToggle),
-            },
-            const SizedBox(height: 12),
-          ],
+        // 「已隐藏」只在编辑态出现：常态下用户不该看到被自己收起来的卡片，
+        // 那是编辑时的选择，不是日常信息。
+        for (final kind in visible) ...[
+          _cardOf(kind),
+          const SizedBox(height: 12),
+        ],
       ],
     );
   }
 }
 
-/// 编辑态列表：可拖动重排 + 可见性开关。
-class _EditableList extends StatelessWidget {
-  const _EditableList({
-    required this.order,
-    required this.hidden,
-    required this.core,
-    required this.onReorder,
-    required this.onToggleHidden,
+/// 编辑态里「已隐藏」的一张卡：不可拖动，点「添加」放回仪表盘。
+class _HiddenRow extends StatelessWidget {
+  const _HiddenRow({
+    super.key,
+    required this.kind,
+    required this.label,
+    required this.glyph,
+    required this.onAdd,
   });
 
-  final List<DashboardCardKind> order;
-  final Set<DashboardCardKind> hidden;
-  final CoreController core;
-  final void Function(int, int) onReorder;
-  final void Function(DashboardCardKind, bool) onToggleHidden;
+  final DashboardCardKind kind;
+  final String label;
+  final Glyph glyph;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            '拖动调整顺序，关掉开关可隐藏卡片',
-            style: AppTextStyle.footnote.of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Opacity(
+        // 降低不透明度，与上方可编辑的卡片区分开
+        opacity: 0.65,
+        child: Card(
+          padding: EdgeInsets.zero,
+          child: ListRow(
+            leading: GlyphIcon(glyph, size: 20, color: scheme.onSurfaceVariant),
+            title: Text(label),
+            trailing: TonalButton(
+              size: TonalButtonSize.compact,
+              label: '添加',
+              onPressed: onAdd,
+            ),
           ),
-        ),
-        // CustomScrollView 在 ListView 里没有固有高度，必须显式约束，
-        // 否则整块塌成 0 高、看起来"编辑态什么都没显示"。
-        SizedBox(
-          height: order.length * 76.0,
-          child: PrismReorderableListView(
-          itemCount: order.length,
-          itemBuilder: (ctx, i) {
-            final kind = order[i];
-            final shown = !hidden.contains(kind);
-            return Padding(
-              key: ValueKey(kind),
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Card(
-                padding: EdgeInsets.zero,
-                child: ListRow(
-                  leading: GlyphIcon(
-                    kind.glyph,
-                    size: 20,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                  title: Text(kind.label),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Switch(
-                        value: shown,
-                        onChanged: (v) => onToggleHidden(kind, v),
-                      ),
-                      const SizedBox(width: 8),
-                      GlyphIcon(
-                        AppGlyphs.dragHandle,
-                        size: 18,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-          proxyDecorator: (child, index, animation) => commonProxyDecorator(
-            _rowOf(context, order[index], hidden),
-            index,
-            animation,
-          ),
-          onReorderItem: onReorder,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _rowOf(
-    BuildContext context,
-    DashboardCardKind kind,
-    Set<DashboardCardKind> hidden,
-  ) {
-    final scheme = Theme.of(context).colorScheme;
-    return Card(
-      padding: EdgeInsets.zero,
-      child: ListRow(
-        leading: GlyphIcon(kind.glyph, size: 20, color: scheme.onSurfaceVariant),
-        title: Text(kind.label),
-        trailing: GlyphIcon(
-          hidden.contains(kind) ? AppGlyphs.eyeOff : AppGlyphs.eye,
-          size: 18,
-          color: scheme.onSurfaceVariant,
         ),
       ),
     );
   }
 }
 
-/// 运行状态卡：虚拟 IP 为主体，底部运行时长 / 网络 / 对端数。
+/// 编辑态的一张卡：摇摆 + 拖动起点 + 右上角移除按钮。
+class _EditableCard extends StatelessWidget {
+  const _EditableCard({
+    required this.index,
+    required this.sway,
+    required this.seed,
+    required this.onRemove,
+    required this.child,
+  });
+
+  final int index;
+  final Animation<double> sway;
+  final int seed;
+  final VoidCallback onRemove;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final content = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        // 拖动必须由项自己声明，否则列表只能看、不能拖
+        ReorderDragStartListener(
+          index: index,
+          child: AbsorbPointer(child: child),
+        ),
+        PositionedDirectional(
+          top: -6,
+          end: -6,
+          child: GestureDetector(
+            onTap: onRemove,
+            child: Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: scheme.errorContainer,
+                shape: BoxShape.circle,
+              ),
+              child: GlyphIcon(
+                AppGlyphs.removeCircle,
+                size: 16,
+                color: scheme.onErrorContainer,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+
+    return RepaintBoundary(child: _Sway(sway: sway, seed: seed, child: content));
+  }
+}
+
+/// 轻微摇摆。相位按 seed 错开，各卡不同步。
+class _Sway extends AnimatedWidget {
+  const _Sway({required Animation<double> sway, required this.seed, required this.child})
+      : super(listenable: sway);
+
+  final int seed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final turn = (listenable as Animation<double>).value * 2 * math.pi + seed * _swayPhaseStep;
+    return Transform.translate(
+      offset: Offset(0, math.cos(turn) * _swayBob),
+      child: Transform.rotate(angle: math.sin(turn) * _swayTurn, child: child),
+    );
+  }
+}
+
+/// 拖动中的卡片：放大一点并加投影，制造"被提起"的观感。
+class _LiftedCard extends StatelessWidget {
+  const _LiftedCard({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final t = Curves.easeOut.transform(animation.value);
+        return Transform.scale(scale: 1 + 0.03 * t, child: child);
+      },
+      child: child,
+    );
+  }
+}
+
+/// 运行状态卡。
 class _StatusCard extends StatelessWidget {
   const _StatusCard({required this.core, this.onToggle});
 
@@ -243,7 +377,6 @@ class _StatusCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final node = core.node;
-    // 虚拟 IP 优先用核心给的；未连接时退回配置里的
     final ip = node.virtualIpv4.isNotEmpty
         ? node.virtualIpv4
         : (core.runningConfig?.dhcp == false
@@ -281,7 +414,6 @@ class _StatusCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 大标题改成虚拟 IP：连上之后这才是用户最需要的信息
                     Text(
                       ip.isEmpty ? '未连接' : ip,
                       maxLines: 1,
@@ -303,9 +435,7 @@ class _StatusCard extends StatelessWidget {
                         ),
                         if (core.isRunning && !node.hostname.isEmpty) ...[
                           const SizedBox(width: 6),
-                          Flexible(
-                            child: _Tag(text: node.displayHostname),
-                          ),
+                          Flexible(child: _Tag(text: node.displayHostname)),
                         ],
                       ],
                     ),
@@ -320,18 +450,13 @@ class _StatusCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _MiniField(
-                  label: '运行时长',
-                  value: _fmtUptime(core.uptime),
-                ),
+                child: _MiniField(label: '运行时长', value: _fmtUptime(core.uptime)),
               ),
               Expanded(
                 child: _MiniField(
                   label: '网络',
                   value: core.runningConfig?.displayName ??
-                      (core.configs.isEmpty
-                          ? '未配置'
-                          : core.configs.first.displayName),
+                      (core.configs.isEmpty ? '未配置' : core.configs.first.displayName),
                 ),
               ),
               Expanded(
@@ -349,22 +474,17 @@ class _StatusCard extends StatelessWidget {
     );
   }
 
-  /// 取显示名前两个字符做徽标。
-  ///
-  /// 用 runes 而不是 String 下标：中文与 emoji 是代理对，
-  /// 直接 substring 会截断出一个乱码字符。
+  /// 取显示名前两个字符做徽标，用 runes 避免切坏中文。
   static String _initialsOf(String s) {
     final t = s.trim();
     if (t.isEmpty) return 'ET';
     final runes = t.runes.toList();
-    if (runes.length >= 2) {
-      return String.fromCharCodes(runes.take(2));
-    }
+    if (runes.length >= 2) return String.fromCharCodes(runes.take(2));
     return t.toUpperCase();
   }
 }
 
-/// 网速卡：两个内嵌块，各带折线与总计。
+/// 网速卡。
 class _NetworkSpeedCard extends StatefulWidget {
   const _NetworkSpeedCard({required this.core});
 
@@ -463,7 +583,7 @@ class _NetworkSpeedCardState extends State<_NetworkSpeedCard> {
   }
 }
 
-/// 本机节点卡：NAT 类型 + 监听地址 + 版本/peer id。
+/// 本机节点卡。
 class _NodeCard extends StatelessWidget {
   const _NodeCard({required this.core});
 
@@ -482,11 +602,7 @@ class _NodeCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              GlyphIcon(
-                AppGlyphs.nodeGroup,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
+              GlyphIcon(AppGlyphs.nodeGroup, size: 20, color: scheme.onSurfaceVariant),
               const SizedBox(width: 8),
               Text('本机节点', style: AppTextStyle.headline.of(context)),
               const Spacer(),
@@ -508,10 +624,7 @@ class _NodeCard extends StatelessWidget {
               label: 'Peer ID',
               value: node.peerId == 0 ? '—' : node.peerId.toString(),
             ),
-            _Kv(
-              label: '核心版本',
-              value: node.version.isEmpty ? '—' : node.version,
-            ),
+            _Kv(label: '核心版本', value: node.version.isEmpty ? '—' : node.version),
             if (node.listeners.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -537,7 +650,6 @@ class _NodeCard extends StatelessWidget {
   }
 }
 
-/// NAT 类型徽标：容易直连给绿色，对称型给警示色。
 class _NatBadge extends StatelessWidget {
   const _NatBadge({required this.stun});
 
@@ -546,7 +658,8 @@ class _NatBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final easy = stun.isEasyToConnect;
-    final color = easy ? StatusColors.success(context) : StatusColors.warning(context);
+    final color =
+        easy ? StatusColors.success(context) : StatusColors.warning(context);
     final text = stun.udpNatType.isNotEmpty ? stun.udpNatType : stun.tcpNatType;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -577,7 +690,6 @@ class _Kv extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
             width: 76,
@@ -657,10 +769,9 @@ class _SpeedBlock extends StatelessWidget {
             children: [
               Text(
                 value,
-                style: AppTextStyle.title1.of(context).copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
+                style: AppTextStyle.title1
+                    .of(context)
+                    .copyWith(fontWeight: FontWeight.w700, color: color),
               ),
               const SizedBox(width: 3),
               Text(
@@ -731,9 +842,7 @@ class _QuickSwitchCard extends StatelessWidget {
         ),
         title: Text('VPN', style: AppTextStyle.headline.of(context)),
         subtitle: Text(
-          core.busy
-              ? '处理中…'
-              : (core.isRunning ? '已连接' : '未启用'),
+          core.busy ? '处理中…' : (core.isRunning ? '已连接' : '未启用'),
           style: AppTextStyle.footnote.of(context)
               .copyWith(color: scheme.onSurfaceVariant),
         ),
@@ -849,10 +958,7 @@ class _PowerButton extends StatelessWidget {
       child: Container(
         width: 56,
         height: 56,
-        decoration: BoxDecoration(
-          color: scheme.primary,
-          shape: BoxShape.circle,
-        ),
+        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
         child: GlyphIcon(
           running ? AppGlyphs.block : AppGlyphs.bolt,
           size: 26,
@@ -885,8 +991,7 @@ class _MiniField extends StatelessWidget {
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.callout.of(context)
-              .copyWith(fontWeight: FontWeight.w600),
+          style: AppTextStyle.callout.of(context).copyWith(fontWeight: FontWeight.w600),
         ),
       ],
     );

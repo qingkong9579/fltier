@@ -63,24 +63,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          // 主题模式
-          _SectionCard(
-            glyph: AppGlyphs.sun,
-            title: '主题模式',
-            child: SegmentedControl<int>(
-              segments: const [
-                (0, '跟随系统'),
-                (1, '浅色'),
-                (2, '深色'),
-              ],
-              value: s?.darkMode ?? 0,
-              onChanged: (v) => s?.setDarkMode(v),
-              stretches: true,
-              size: TonalButtonSize.section,
-            ),
-          ),
-          const SizedBox(height: _sectionGap),
-
           // 液态玻璃（三档 + 预览）
           _SectionCard(
             glyph: AppGlyphs.liquidGlass,
@@ -125,27 +107,6 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           ),
           const SizedBox(height: _sectionGap),
 
-          // 纯黑模式
-          Card(
-            padding: EdgeInsets.zero,
-            child: ListRow(
-              leading: GlyphIcon(
-                AppGlyphs.pureBlack,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-              title: const Text('纯黑模式'),
-              subtitle: Text(
-                '深色主题使用纯黑底，适合 OLED 屏',
-                style: AppTextStyle.footnote.of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-              trailing: Switch(
-                value: s?.pureBlack ?? false,
-                onChanged: (v) => s?.setPureBlack(v),
-              ),
-            ),
-          ),
         ],
       ),
     );
