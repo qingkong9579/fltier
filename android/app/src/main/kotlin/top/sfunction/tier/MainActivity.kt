@@ -1,0 +1,68 @@
+package top.sfunction.tier
+
+import android.content.Intent
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+
+    private lateinit var bridge: EasyTierBridge
+    private var eventSink: EventChannel.EventSink? = null
+
+    /// VPN 授权请求的回调：`VpnService.prepare` 弹系统对话框后，结果从这里回来。
+    var pendingVpnResult: MethodChannel.Result? = null
+
+    companion object {
+        const val EVENT_CHANNEL = "top.sfunction.tier/events"
+        private const val VPN_PERMISSION_REQUEST = 0x5601
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        bridge = EasyTierBridge(this)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EasyTierBridge.CHANNEL)
+            .setMethodCallHandler { call, reply ->
+                bridge.onMethodCall(call, reply) { json ->
+                    runOnUiThread { eventSink?.success(json) }
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
+            .setStreamHandler(
+                object : EventChannel.StreamHandler {
+                    override fun onListen(args: Any?, sink: EventChannel.EventSink?) {
+                        eventSink = sink
+                    }
+
+                    override fun onCancel(args: Any?) {
+                        eventSink = null
+                    }
+                },
+            )
+    }
+
+    /** 弹出系统 VPN 授权对话框。 */
+    fun launchVpnPermission(intent: Intent) {
+        startActivityForResult(intent, VPN_PERMISSION_REQUEST)
+    }
+
+    @Deprecated("FlutterActivity 仍走 onActivityResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == VPN_PERMISSION_REQUEST) {
+            val reply = pendingVpnResult
+            pendingVpnResult = null
+            reply?.success(
+                mapOf(
+                    "ok" to (resultCode == RESULT_OK),
+                    "needsPermission" to (resultCode != RESULT_OK),
+                ),
+            )
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+}

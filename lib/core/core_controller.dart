@@ -1,0 +1,251 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../model/network_config.dart';
+import '../model/node_info.dart';
+import '../model/peer.dart';
+import 'config_store.dart';
+import 'core_client.dart';
+import 'core_monitor.dart';
+import 'toml_generator.dart';
+
+/// 应用的全部可变状态：配置列表、运行状态、实时数据。
+///
+/// 分两层：
+/// - **持久层**（[ConfigStore]）：网络配置，跨重启保留
+/// - **运行层**（[CoreMonitor]）：对端与流量，只在运行时存在
+///
+/// 这里承担编排职责，顺序与错误的处理都在注释里说明原因——
+/// 启动顺序错一步就是静默失败，值得记下来。
+class CoreController extends ChangeNotifier {
+  CoreController({
+    CoreClient? client,
+    ConfigStore? store,
+    CoreMonitor? monitor,
+  })  : _client = client ?? CoreClient.instance,
+        _store = store,
+        _monitor = monitor ?? CoreMonitor(client: client);
+
+  // ignore: prefer_initializing_formals
+
+  final CoreClient _client;
+  ConfigStore? _store;
+  final CoreMonitor _monitor;
+
+  List<NetworkConfig> _configs = const [];
+  NetworkConfig? _running;
+  bool _vpnRunning = false;
+  bool _busy = false;
+  String? _error;
+  List<PeerRoutePair> _peers = const [];
+  DateTime? _startedAt;
+  TrafficSample _traffic = TrafficSample.zero;
+  NodeInfo _node = NodeInfo.empty;
+
+  List<NetworkConfig> get configs => _configs;
+  NetworkConfig? get runningConfig => _running;
+  bool get vpnRunning => _vpnRunning;
+  bool get busy => _busy;
+  String? get error => _error;
+  List<PeerRoutePair> get peers => _peers;
+  TrafficSample get traffic => _traffic;
+  NodeInfo get node => _node;
+  bool get isRunning => _running != null;
+
+  /// 本次连接已持续时长；未运行时为 null。
+  Duration? get uptime =>
+      _startedAt == null ? null : DateTime.now().difference(_startedAt!);
+
+  StreamSubscription<List<PeerRoutePair>>? _peerSub;
+  StreamSubscription<TrafficSample>? _trafficSub;
+  StreamSubscription<NodeInfo>? _nodeSub;
+
+  /// 初始化：载入配置、订阅实时数据、恢复上次运行状态。
+  Future<void> init() async {
+    _store = await ConfigStore.open();
+    _configs = _store!.load();
+    if (_configs.isEmpty) {
+      // 首次启动给一份默认配置，避免空白页
+      _configs = [ConfigStore.defaultConfig()];
+      await _store!.save(_configs);
+    }
+
+    _peerSub = _monitor.peers.listen((p) {
+      _peers = p;
+      notifyListeners();
+    });
+    _trafficSub = _monitor.traffic.listen((t) {
+      _traffic = t;
+      notifyListeners();
+    });
+    _nodeSub = _monitor.node.listen((n) {
+      _node = n;
+      notifyListeners();
+    });
+
+    await refreshVpnState();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _peerSub?.cancel();
+    _trafficSub?.cancel();
+    _nodeSub?.cancel();
+    _monitor.dispose();
+    super.dispose();
+  }
+
+  void _setError(String? e) {
+    _error = e;
+    notifyListeners();
+  }
+
+  /// 启动指定网络。
+  ///
+  /// 四步顺序不能变：
+  /// 1. `prepareVpn` 拿系统授权
+  /// 2. `runNetwork` 起核心实例——必须先于第 3 步，否则 `setTunFd`
+  ///    找不到实例，会静默失败
+  /// 3. `startVpn` 起前台服务，由它 establish TUN 并把 fd 交给核心
+  /// 4. 开始轮询实时数据
+  Future<bool> start(NetworkConfig config) async {
+    if (_busy) return false;
+    _busy = true;
+    _error = null;
+    notifyListeners();
+
+    final prepared = await _client.prepareVpn();
+    if (!prepared.ok) {
+      _busy = false;
+      _setError(prepared.error ?? 'VPN 授权被拒绝');
+      return false;
+    }
+
+    final toml = generateToml(config);
+    final run = await _client.runNetwork(toml);
+    if (!run.ok) {
+      _busy = false;
+      _setError(run.error ?? '核心启动失败');
+      return false;
+    }
+
+    final ipv4 = config.dhcp ? '10.144.144.1/24' : config.virtualIpv4;
+    final vpn = await _client.startVpn(
+      instanceName: config.instanceName.isNotEmpty
+          ? config.instanceName
+          : config.networkName,
+      ipv4Address: ipv4,
+      proxyCidrs: config.proxyCidrs,
+    );
+    if (!vpn.ok) {
+      // VPN 起不来就把核心实例收掉，避免留下没接 TUN 的空跑实例
+      await _client.deleteInstance(config.instanceName);
+      _busy = false;
+      _setError(vpn.error ?? 'VPN 服务启动失败');
+      return false;
+    }
+
+    _running = config;
+    _startedAt = DateTime.now();
+    _vpnRunning = true;
+    _busy = false;
+    _monitor.start();
+    // 磁贴（原生侧）要读这个名字来显示副标题、并在点击时恢复上次网络，
+    // 所以除了 id 还要存 name。
+    await _store?.setLastRunningId(
+      config.instanceId,
+      name: config.instanceName.isNotEmpty ? config.instanceName : config.networkName,
+      // 磁贴冷启动要靠这份 TOML 自己拉起核心
+      toml: toml,
+    );
+    notifyListeners();
+    return true;
+  }
+
+  /// 停止当前网络。
+  Future<void> stop() async {
+    final running = _running;
+    if (running == null) return;
+    _busy = true;
+    notifyListeners();
+
+    _monitor.stop();
+    await _client.stopVpn();
+    await _client.deleteInstance(
+      running.instanceName.isNotEmpty ? running.instanceName : running.networkName,
+    );
+
+    _running = null;
+    _startedAt = null;
+    _vpnRunning = false;
+    _busy = false;
+    _peers = const [];
+    _traffic = TrafficSample.zero;
+    _node = NodeInfo.empty;
+    await _store?.setLastRunningId(null);
+    notifyListeners();
+  }
+
+  /// 从原生侧读 VPN 真实状态，不靠本地猜测。
+  Future<void> refreshVpnState() async {
+    final alive = await _client.isVpnRunning();
+    if (alive != _vpnRunning) {
+      _vpnRunning = alive;
+      notifyListeners();
+    }
+  }
+
+  // ---- 配置增删改 ----
+
+  Future<void> addConfig(NetworkConfig config) async {
+    _configs = [..._configs, config];
+    await _store?.save(_configs);
+    notifyListeners();
+  }
+
+  Future<void> updateConfig(NetworkConfig config) async {
+    _configs = [
+      for (final c in _configs) c.instanceId == config.instanceId ? config : c,
+    ];
+    // 正在跑的实例同步更新引用，否则界面显示旧参数
+    if (_running?.instanceId == config.instanceId) {
+      _running = config;
+    }
+    await _store?.save(_configs);
+    notifyListeners();
+  }
+
+  Future<void> deleteConfig(NetworkConfig config) async {
+    // 删之前先停，否则会留下一个孤儿实例
+    if (_running?.instanceId == config.instanceId) {
+      await stop();
+    }
+    _configs = _configs.where((c) => c.instanceId != config.instanceId).toList();
+    await _store?.save(_configs);
+    notifyListeners();
+  }
+
+  /// 按给定顺序替换配置列表。持久层存的顺序就是显示顺序，所以要落库。
+  Future<void> applyOrder(List<NetworkConfig> ordered) async {
+    _configs = [...ordered];
+    await _store?.save(_configs);
+    notifyListeners();
+  }
+
+  /// 供界面显示一次性错误（导入未实现之类）。
+  void setError(String? message) {
+    _error = message;
+    notifyListeners();
+  }
+
+  Future<void> duplicateConfig(NetworkConfig config) async {
+    final copy = NetworkConfig.fromJson({
+      ...config.toJson(),
+      'instanceId': ConfigStore.newId(),
+      'instanceName': '${config.displayName} 副本',
+    });
+    await addConfig(copy);
+  }
+}
