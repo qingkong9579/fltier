@@ -11,6 +11,7 @@ import 'views/network_editor_page.dart';
 import 'views/networks_view.dart';
 import 'views/peers_view.dart';
 import 'views/settings_view.dart';
+import 'views/about_page.dart';
 import 'views/theme_settings_page.dart';
 import 'views/sort_networks_sheet.dart';
 import 'widgets/dashboard_cards.dart';
@@ -123,7 +124,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _showAbout() => _showNotice('FlTier 1.0.0 · 核心 2.7.1 · GPL-3.0');
+  /// 打开关于页（含检查更新）。
+  void _openAboutPage() {
+    Navigator.of(context).push<void>(
+      CardPageRoute(
+        builder: (_) => const AboutPage(),
+      ),
+    );
+  }
 
   Future<void> _toggle(NetworkConfig config) async {
     if (_core.isRunning) {
@@ -184,7 +192,7 @@ class _HomePageState extends State<HomePage> {
             settings: widget.settings,
             onOpenConfigServer: _showConfigServerNotice,
             onOpenTheme: _openThemePage,
-            onOpenAbout: _showAbout,
+            onOpenAbout: _openAboutPage,
           ),
       },
       foot: NavigationDock(

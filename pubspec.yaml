@@ -40,6 +40,10 @@ dependencies:
   # JSON / 模型
   freezed_annotation: ^3.1.0
   json_annotation: ^4.9.0
+  # 读取已安装版本号（来自 AndroidManifest），避免硬编码
+  package_info_plus: ^8.3.0
+  # 下载更新包时需要可写的临时目录
+  path_provider: ^2.1.5
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -68,7 +72,8 @@ flutter:
   uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
-  # assets:
+  assets:
+    - assets/images/
   #   - images/a_dot_burr.jpeg
   #   - images/a_dot_ham.jpeg
 

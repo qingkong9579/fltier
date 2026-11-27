@@ -28,11 +28,12 @@ ADAPTIVE_DP = {'mdpi': 108, 'hdpi': 162, 'xhdpi': 216, 'xxhdpi': 324, 'xxxhdpi':
 SAFE = 0.58
 
 # 线稿渐变（左上 → 右下）
+# 透明底配色：亮色线条 + 辉光，深浅背景都成立
 STOPS = [
-    (0.00, (120, 240, 255)),   # 青
-    (0.35, (86, 150, 255)),    # 蓝
-    (0.68, (176, 124, 255)),   # 紫
-    (1.00, (255, 120, 220)),   # 品红
+    (0.00, (56, 189, 248)),    # 天蓝
+    (0.35, (59, 130, 246)),    # 蓝
+    (0.68, (167, 139, 250)),   # 紫
+    (1.00, (244, 114, 182)),   # 粉
 ]
 
 
@@ -59,7 +60,19 @@ def _gradient(size):
 
 
 def _radial_night(size):
-    """径向夜空：中心偏亮靛紫，边缘近黑。"""
+    """白色底。
+
+    原本是深色星空，但白色底在浅色启动器与关于页上都更干净，
+    也避免深底图标在深色壁纸上糊成一团。魔法阵线条随之压暗，
+    参数见 STOPS。
+    """
+    # 透明：魔法阵本身是发光线条，压在实色块上会形成突兀的方块。
+    # 交回启动器/关于页的底色，线条自然浮在上面。
+    return Image.new('RGBA', (size, size), (0, 0, 0, 0))
+
+
+def _radial_night_unused(size):
+    """旧深色星空的实现，保留作参考。"""
     small = 160
     img = Image.new('RGB', (small, small))
     px = img.load()
@@ -210,7 +223,7 @@ def _render(size, content_scale, *, with_bg):
 
     if with_bg:
         canvas = _radial_night(S)
-        canvas.alpha_composite(_starfield(S))
+        # 透明底不铺星点：脱离夜空后它们只是零散噪点
     else:
         canvas = Image.new('RGBA', (S, S), (0, 0, 0, 0))
 
@@ -222,8 +235,8 @@ def _render(size, content_scale, *, with_bg):
     # 线稿本体
     canvas = Image.alpha_composite(canvas, sharp)
 
-    # 星点中心的强光
-    if with_bg:
+    # 星点中心的强光（白底上不需要）
+    if with_bg and False:
         flare = Image.new('RGBA', (S, S), (0, 0, 0, 0))
         fd = ImageDraw.Draw(flare)
         c = S / 2
@@ -248,9 +261,7 @@ def adaptive_fg(size):
 
 
 def adaptive_bg(size):
-    bg = _radial_night(size)
-    bg.alpha_composite(_starfield(size))
-    return bg
+    return _radial_night(size)
 
 
 def main():

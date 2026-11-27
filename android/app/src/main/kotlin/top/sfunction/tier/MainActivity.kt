@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
 
     private lateinit var bridge: EasyTierBridge
+    private lateinit var installer: UpdateInstaller
     private var eventSink: EventChannel.EventSink? = null
 
     /// VPN 授权请求的回调：`VpnService.prepare` 弹系统对话框后，结果从这里回来。
@@ -29,6 +30,10 @@ class MainActivity : FlutterActivity() {
                     runOnUiThread { eventSink?.success(json) }
                 }
             }
+
+        installer = UpdateInstaller(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UpdateInstaller.CHANNEL)
+            .setMethodCallHandler { call, reply -> installer.onMethodCall(call, reply) }
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, EVENT_CHANNEL)
             .setStreamHandler(
@@ -61,6 +66,9 @@ class MainActivity : FlutterActivity() {
                 ),
             )
             return
+        }
+        if (::installer.isInitialized) {
+            installer.onActivityResult(requestCode)
         }
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
