@@ -554,26 +554,60 @@ class _InlineTextFieldState extends State<_InlineTextField> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     if (_editing) {
+      // 编辑态必须保留标题。
+      //
+      // 之前这里只留图标 + 输入框，标题整行消失：输入框从原来「值」的位置
+      // 左移到了标题的位置，看起来像把左边文字盖住了。现在标题固定占位、
+      // 输入框在右侧原「值」的位置展开，行的左右结构在两种状态下一致。
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Row(
           children: [
             GlyphIcon(widget.glyph, size: 20, color: scheme.onSurfaceVariant),
             const SizedBox(width: 12),
+            // 标题与静态态同宽同位置，切换时不跳动
             Expanded(
+              flex: 4,
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyle.body.of(context),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 6,
               child: TextField(
                 controller: _controller,
                 focusNode: _focus,
                 obscureText: widget.obscure,
+                textAlign: TextAlign.end,
                 keyboardType: widget.numeric
                     ? const TextInputType.numberWithOptions(decimal: false)
                     : TextInputType.text,
                 onChanged: widget.onChanged,
                 style: AppTextStyle.body.of(context),
+                // 必须显式指定各态边框为 NoInputBorder。
+                //
+                // prism 的 TextField 聚焦时用 decoration.focusedBorder，
+                // 未指定就回退到主题默认边框——那就是聚焦后冒出来的蓝框，
+                // 它套在卡片行中间，与行的背景割裂，看起来像输入位置偏了。
                 decoration: InputDecoration(
-                  hintText: widget.placeholder,
-                  hintStyle: AppTextStyle.body.of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  border: const NoInputBorder(),
+                  enabledBorder: const NoInputBorder(),
+                  focusedBorder: const NoInputBorder(),
+                  disabledBorder: const NoInputBorder(),
+                  errorBorder: const NoInputBorder(),
+                  focusedErrorBorder: const NoInputBorder(),
+                  // 编辑态不显示占位文字。
+                  //
+                  // placeholder 是**状态**描述（"未启用"/"未设置"），只在静态态
+                  // 有意义；放进输入框会像已填内容，用户还要先删掉才能输入。
+                  // 空字段留空、光标就位，是更直接的编辑起点。
+                  hintText: null,
                 ),
               ),
             ),
@@ -693,7 +727,18 @@ class _ListEditorSheetState extends State<ListEditorSheet> {
                     controller: _controller,
                     style: AppTextStyle.body.of(context),
                     onSubmitted: (_) => _add(),
+                    // 同 NetworkEditor 的行内输入框：去掉所有态边框，
+                    // 只留外层 Container 的圆角填充块作为视觉边界；
+                    // 也要压掉默认左右内边距，否则文字比背景块内缩一倍。
                     decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                      border: const NoInputBorder(),
+                      enabledBorder: const NoInputBorder(),
+                      focusedBorder: const NoInputBorder(),
+                      disabledBorder: const NoInputBorder(),
+                      errorBorder: const NoInputBorder(),
+                      focusedErrorBorder: const NoInputBorder(),
                       hintText: widget.hint,
                       hintStyle: AppTextStyle.body.of(context)
                           .copyWith(color: scheme.onSurfaceVariant),

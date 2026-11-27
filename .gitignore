@@ -48,3 +48,8 @@ app.*.map.json
 .widget_preview/
 android/app/src/main/jniLibs/x86_64/
 android/.gradle/
+
+# 签名密钥，绝不入库
+android/key.properties
+android/app/*.jks
+dist/
