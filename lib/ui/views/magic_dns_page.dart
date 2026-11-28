@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/network_config.dart';
 
@@ -100,19 +102,19 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ),
           centerTitle: true,
-          title: const Text('Magic DNS'),
+          title: Text(context.l10n.magicDns),
           titleSpacing: 0,
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: _save,
             ),
             const SizedBox(width: 12),
@@ -127,7 +129,7 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
           32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          ListHeader(title: '开关', atTop: true),
+          ListHeader(title: context.l10n.toggle, atTop: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Card(
@@ -138,9 +140,9 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
                   size: 20,
                   color: scheme.onSurfaceVariant,
                 ),
-                title: const Text('启用 Magic DNS'),
+                title: Text(context.l10n.enableMagicDns),
                 subtitle: Text(
-                  '允许网络内按域名互相访问',
+                  context.l10n.magicDnsHint,
                   style: AppTextStyle.footnote.of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
@@ -153,13 +155,13 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
           ),
           if (_enabled) ...[
             const ListSectionGap(),
-            ListHeader(title: '域'),
+            ListHeader(title: context.l10n.domain),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Card(
                 padding: EdgeInsets.zero,
                 child: ListRow(
-                  title: const Text('域名后缀'),
+                  title: Text(context.l10n.domainSuffix),
                   trailing: SizedBox(
                     width: 200,
                     child: TextField(
@@ -167,7 +169,7 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
                       textAlign: TextAlign.end,
                       style: AppTextStyle.body.of(context),
                       decoration: InputDecoration(
-                        hintText: '默认 et.net.',
+                        hintText: context.l10n.defaultDomain,
                         hintStyle: AppTextStyle.body.of(context)
                             .copyWith(color: scheme.onSurfaceVariant),
                       ),
@@ -178,13 +180,13 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
             ),
             const ListSectionGap(),
             ListHeader(
-              title: '区域',
-              caption: '每条记录需填写名称与值',
+              title: context.l10n.zones,
+              caption: context.l10n.recordsHint,
               actions: [
                 IconButtonData(
                   glyph: AppGlyphs.add,
                   onPressed: _addZone,
-                  tooltip: '添加区域',
+                  tooltip: context.l10n.addZone,
                 ),
               ],
             ),
@@ -193,7 +195,7 @@ class _MagicDnsPageState extends State<MagicDnsPage> {
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: Text(
-                    '还没有区域',
+                    context.l10n.noZones,
                     style: AppTextStyle.body.of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -299,7 +301,7 @@ class _ZoneCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '添加记录',
+                      context.l10n.addRecord,
                       style: AppTextStyle.footnote.of(context)
                           .copyWith(color: scheme.primary),
                     ),
@@ -346,7 +348,7 @@ class _OriginFieldState extends State<_OriginField> {
       style: AppTextStyle.body.of(context),
       onChanged: widget.onChanged,
       decoration: InputDecoration(
-        hintText: '区原点，如 et.net.',
+        hintText: context.l10n.zoneOriginHint,
         hintStyle: AppTextStyle.body.of(context)
             .copyWith(color: scheme.onSurfaceVariant),
       ),
@@ -399,8 +401,8 @@ class _RecordRowState extends State<_RecordRow> {
         DnsRecordType.cname => 'target.local.',
         DnsRecordType.mx => '10 mail.local.',
         DnsRecordType.srv => '10 5 5060 sip.local.',
-        DnsRecordType.txt => '文本（无需加引号）',
-        _ => '记录值',
+        DnsRecordType.txt => context.l10n.textNoQuotes,
+        _ => context.l10n.recordValueHint,
       };
 
   @override
@@ -419,7 +421,7 @@ class _RecordRowState extends State<_RecordRow> {
                   style: AppTextStyle.body.of(context),
                   onChanged: (v) => widget.onChanged(widget.record.copyWith(name: v)),
                   decoration: InputDecoration(
-                    hintText: '记录名称',
+                    hintText: context.l10n.recordNameHint,
                     hintStyle: AppTextStyle.body.of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),

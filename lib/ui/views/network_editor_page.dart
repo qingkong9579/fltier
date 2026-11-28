@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../../core/config_store.dart';
 import '../../core/toml_generator.dart';
 import '../../model/acl.dart';
@@ -75,19 +77,19 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ),
           centerTitle: true,
-          title: Text(widget.existing == null ? '新建网络' : '编辑网络'),
+          title: Text(widget.existing == null ? context.l10n.newNetwork : context.l10n.editorEditTitle),
           titleSpacing: 0,
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: _save,
             ),
             const SizedBox(width: 12),
@@ -111,44 +113,44 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
                     .copyWith(color: scheme.error),
               ),
             ),
-          _SectionHeader('基本信息'),
+          _SectionHeader(context.l10n.sectionBasic),
           _group([
             _textRow(
               context,
               glyph: AppGlyphs.textShort,
-              title: '实例名称',
+              title: context.l10n.instanceNameLabel,
               value: _draft.instanceName,
-              placeholder: '留空则用网络名',
+              placeholder: context.l10n.instanceNameHint,
               onChanged: (v) => _patch(_draft.copyWith(instanceName: v)),
             ),
             _divider(scheme),
             _textRow(
               context,
               glyph: AppGlyphs.nodeGroup,
-              title: '网络名称',
+              title: context.l10n.networkName,
               value: _draft.networkName,
-              placeholder: '同一网络需一致',
+              placeholder: context.l10n.networkNameHint,
               onChanged: (v) => _patch(_draft.copyWith(networkName: v)),
             ),
             _divider(scheme),
             _textRow(
               context,
               glyph: AppGlyphs.lock,
-              title: '网络密钥',
+              title: context.l10n.networkSecret,
               value: _draft.networkSecret,
-              placeholder: '留空表示不加密',
+              placeholder: context.l10n.networkSecretHint,
               obscure: true,
               onChanged: (v) => _patch(_draft.copyWith(networkSecret: v)),
             ),
           ]),
           const ListSectionGap(),
-          _SectionHeader('地址'),
+          _SectionHeader(context.l10n.sectionAddress),
           _group([
             _switchRow(
               context,
               glyph: AppGlyphs.wifi,
-              title: '自动分配 IP',
-              subtitle: '由网络内的 DHCP 分配',
+              title: context.l10n.autoIp,
+              subtitle: context.l10n.autoIpHint,
               value: _draft.dhcp,
               onChanged: (v) => _patch(_draft.copyWith(dhcp: v)),
             ),
@@ -157,9 +159,9 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
               _textRow(
                 context,
                 glyph: AppGlyphs.target,
-                title: '虚拟 IPv4',
+                title: context.l10n.virtualIpv4,
                 value: _draft.virtualIpv4,
-                placeholder: '例如 10.144.144.1/24',
+                placeholder: context.l10n.virtualIpHint,
                 onChanged: (v) => _patch(_draft.copyWith(virtualIpv4: v)),
               ),
             ],
@@ -169,7 +171,7 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
               glyph: AppGlyphs.speed,
               title: 'MTU',
               value: _draft.mtu?.toString() ?? '',
-              placeholder: '默认 1380',
+              placeholder: context.l10n.mtuDefaultHint,
               numeric: true,
               onChanged: (v) {
                 final n = int.tryParse(v.trim());
@@ -178,17 +180,17 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             ),
           ]),
           const ListSectionGap(),
-          _SectionHeader('连接'),
+          _SectionHeader(context.l10n.sectionConnection),
           _group([
             _navRow(
               context,
               glyph: AppGlyphs.link,
-              title: '节点地址',
+              title: context.l10n.peerUrls,
               value: _draft.peerUrls.isEmpty
-                  ? '未设置'
-                  : '${_draft.peerUrls.length} 个',
+                  ? context.l10n.notSet
+                  : context.l10n.countItems(_draft.peerUrls.length),
               onTap: () => _openListEditor(
-                title: '节点地址',
+                title: context.l10n.peerUrls,
                 hint: 'tcp://host:11010',
                 values: _draft.peerUrls,
                 onChanged: (v) => _patch(_draft.copyWith(peerUrls: v)),
@@ -198,10 +200,10 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             _navRow(
               context,
               glyph: AppGlyphs.nodeGroup,
-              title: '监听地址',
-              value: '${_draft.listenerUrls.length} 个',
+              title: context.l10n.listenAddresses,
+              value: context.l10n.countItems(_draft.listenerUrls.length),
               onTap: () => _openListEditor(
-                title: '监听地址',
+                title: context.l10n.listenAddresses,
                 hint: 'tcp://0.0.0.0:11010',
                 values: _draft.listenerUrls,
                 onChanged: (v) => _patch(_draft.copyWith(listenerUrls: v)),
@@ -211,9 +213,9 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             _textRow(
               context,
               glyph: AppGlyphs.shuffle,
-              title: 'SOCKS5 端口',
+              title: context.l10n.socks5Port,
               value: _draft.socks5Port?.toString() ?? '',
-              placeholder: '未启用',
+              placeholder: context.l10n.notEnabled,
               numeric: true,
               onChanged: (v) {
                 final n = int.tryParse(v.trim());
@@ -225,22 +227,22 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             _navRow(
               context,
               glyph: AppGlyphs.swap,
-              title: '端口转发',
+              title: context.l10n.portForward,
               value: _draft.portForwards.isEmpty
-                  ? '未设置'
-                  : '${_draft.portForwards.length} 条',
+                  ? context.l10n.notSet
+                  : context.l10n.countRules(_draft.portForwards.length),
               onTap: _openPortForwardPage,
             ),
             _divider(scheme),
             _navRow(
               context,
               glyph: AppGlyphs.rulePresets,
-              title: '代理网段',
+              title: context.l10n.proxyCidrs,
               value: _draft.proxyCidrs.isEmpty
-                  ? '未设置'
-                  : '${_draft.proxyCidrs.length} 个',
+                  ? context.l10n.notSet
+                  : context.l10n.countItems(_draft.proxyCidrs.length),
               onTap: () => _openListEditor(
-                title: '代理网段',
+                title: context.l10n.proxyCidrs,
                 hint: '192.168.1.0/24',
                 values: _draft.proxyCidrs,
                 onChanged: (v) => _patch(_draft.copyWith(proxyCidrs: v)),
@@ -248,13 +250,25 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             ),
           ]),
           const ListSectionGap(),
-          _SectionHeader('高级'),
+          _SectionHeader(context.l10n.sectionAdvanced),
           _group([
+            // 主机名：显示在网络里的节点名称。留空则用核心默认值。
+            _textRow(
+              context,
+              glyph: AppGlyphs.account,
+              title: context.l10n.hostname,
+              value: _draft.hostname ?? '',
+              placeholder: context.l10n.defaultLabel,
+              onChanged: (v) => _patch(
+                _draft.copyWith(hostname: v.trim().isEmpty ? null : v.trim()),
+              ),
+            ),
+            _divider(scheme),
             _switchRow(
               context,
               glyph: AppGlyphs.bolt,
-              title: 'UDP 前向纠错',
-              subtitle: '弱网加速 · 实验性',
+              title: context.l10n.udpFec,
+              subtitle: context.l10n.udpFecHint,
               value: _draft.enableUdpFec,
               onChanged: (v) => _patch(_draft.copyWith(enableUdpFec: v)),
             ),
@@ -262,10 +276,10 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
             _navRow(
               context,
               glyph: AppGlyphs.dns,
-              title: 'Magic DNS',
+              title: context.l10n.magicDns,
               value: _draft.enableMagicDns
-                  ? '${_draft.dnsZones.fold<int>(0, (n, z) => n + z.records.length)} 条记录'
-                  : '已关闭',
+                  ? context.l10n.countRecords(_draft.dnsZones.fold<int>(0, (n, z) => n + z.records.length))
+                  : context.l10n.disabled,
               onTap: _openDnsPage,
             ),
             _divider(scheme),
@@ -274,28 +288,28 @@ class _NetworkEditorPageState extends State<NetworkEditorPage> {
               glyph: AppGlyphs.vpn,
               title: 'VPN Portal',
               value: _draft.enableVpnPortal
-                  ? '${_draft.vpnPortalClients.length} 个客户端'
-                  : '已关闭',
+                  ? context.l10n.countClients(_draft.vpnPortalClients.length)
+                  : context.l10n.disabled,
               onTap: _openVpnPortalPage,
             ),
             _divider(scheme),
             _navRow(
               context,
               glyph: AppGlyphs.gavel,
-              title: '访问控制',
+              title: context.l10n.accessControl,
               value: _draft.aclChains.isEmpty
-                  ? '未启用'
-                  : '${_draft.aclChains.length} 条链',
+                  ? context.l10n.notEnabled
+                  : context.l10n.countChains(_draft.aclChains.length),
               onTap: _openAclPage,
             ),
             _divider(scheme),
             _navRow(
               context,
               glyph: AppGlyphs.sliders,
-              title: '压缩算法',
+              title: context.l10n.compression,
               value: _draft.dataCompressAlgo.value,
               onTap: () => _openChoice<CompressionAlgo>(
-                title: '压缩算法',
+                title: context.l10n.compression,
                 options: CompressionAlgo.values,
                 labelOf: (v) => v.value,
                 current: _draft.dataCompressAlgo,
@@ -630,7 +644,7 @@ class _InlineTextFieldState extends State<_InlineTextField> {
           children: [
             Text(
               widget.value.isEmpty
-                  ? (widget.placeholder ?? '未设置')
+                  ? (widget.placeholder ?? context.l10n.notSet)
                   : (widget.obscure ? '••••••' : widget.value),
               style: AppTextStyle.body.of(context).copyWith(
                     color: widget.value.isEmpty
@@ -704,7 +718,7 @@ class _ListEditorSheetState extends State<ListEditorSheet> {
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '完成',
+              label: context.l10n.done,
               onPressed: () => Navigator.of(context).pop(_items),
             ),
             const SizedBox(width: 12),
@@ -750,7 +764,7 @@ class _ListEditorSheetState extends State<ListEditorSheet> {
               TonalButton(
                 size: TonalButtonSize.compact,
                 glyph: AppGlyphs.add,
-                label: '添加',
+                label: context.l10n.add,
                 onPressed: _add,
               ),
             ],
@@ -761,7 +775,7 @@ class _ListEditorSheetState extends State<ListEditorSheet> {
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Center(
                 child: Text(
-                  '还没有条目',
+                  context.l10n.noEntries,
                   style: AppTextStyle.body.of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),

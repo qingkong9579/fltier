@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/network_config.dart';
 
@@ -82,7 +84,7 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
@@ -94,7 +96,7 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: () => Navigator.of(context).pop(
                 VpnPortalResult(
                   enabled: _enabled,
@@ -115,7 +117,7 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
           32 + MediaQuery.paddingOf(context).bottom,
         ),
         children: [
-          ListHeader(title: '服务', atTop: true),
+          ListHeader(title: context.l10n.vpnPortalService, atTop: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Card(
@@ -128,9 +130,9 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
                       size: 20,
                       color: scheme.onSurfaceVariant,
                     ),
-                    title: const Text('启用 VPN Portal'),
+                    title: Text(context.l10n.enableVpnPortal),
                     subtitle: Text(
-                      '让 WireGuard 客户端接入本网络',
+                      context.l10n.vpnPortalHint,
                       style: AppTextStyle.footnote.of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -142,7 +144,7 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
                   if (_enabled) ...[
                     const _Divider(),
                     ListRow(
-                      title: const Text('监听端口'),
+                      title: Text(context.l10n.listenPort),
                       trailing: SizedBox(
                         width: 120,
                         child: _PortField(
@@ -159,13 +161,13 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
           if (_enabled) ...[
             const ListSectionGap(),
             ListHeader(
-              title: '客户端',
-              caption: '虚拟 IP 需带前缀长，如 10.14.14.2/24',
+              title: context.l10n.clients,
+              caption: context.l10n.clientsHint,
               actions: [
                 IconButtonData(
                   glyph: AppGlyphs.add,
                   onPressed: _addClient,
-                  tooltip: '添加客户端',
+                  tooltip: context.l10n.addClient,
                 ),
               ],
             ),
@@ -174,7 +176,7 @@ class _VpnPortalPageState extends State<VpnPortalPage> {
                 padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: Text(
-                    '未添加客户端也能启动，对方需自行配置',
+                    context.l10n.clientsEmpty,
                     style: AppTextStyle.footnote.of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -257,7 +259,7 @@ class _ClientCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '虚拟 IP',
+                    context.l10n.virtualIp,
                     style: AppTextStyle.footnote.of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -271,7 +273,7 @@ class _ClientCard extends StatelessWidget {
                   if (_ipInvalid) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '需要带前缀长，例如 10.14.14.2/24',
+                      context.l10n.ipNeedsPrefix,
                       style: AppTextStyle.caption2.of(context)
                           .copyWith(color: scheme.error),
                     ),

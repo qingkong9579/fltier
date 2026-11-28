@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import 'l10n.dart';
+
 import '../core/core_controller.dart';
 import '../core/settings_store.dart';
 import '../model/network_config.dart';
@@ -71,12 +73,14 @@ class _HomePageState extends State<HomePage> {
     };
   }
 
-  static const _tabs = <({String label, Glyph glyph})>[
-    (label: '仪表盘', glyph: AppGlyphs.dashboard),
-    (label: '对端', glyph: AppGlyphs.proxies),
-    (label: '网络', glyph: AppGlyphs.profiles),
-    (label: '设置', glyph: AppGlyphs.tools),
-  ];
+  /// 底部标签。文案随语言变化，所以是方法而不是 const 列表——
+  /// const 里不能取 context。
+  List<({String label, Glyph glyph})> _tabsOf(BuildContext context) => [
+        (label: context.l10n.tabDashboard, glyph: AppGlyphs.dashboard),
+        (label: context.l10n.tabPeers, glyph: AppGlyphs.proxies),
+        (label: context.l10n.tabNetworks, glyph: AppGlyphs.profiles),
+        (label: context.l10n.settingsTitle, glyph: AppGlyphs.tools),
+      ];
 
   @override
   void initState() {
@@ -113,7 +117,8 @@ class _HomePageState extends State<HomePage> {
 
   void _showNotice(String msg) => _core.setError(msg);
 
-  void _showConfigServerNotice() => _showNotice('配置服务器未在本版本实现');
+  void _showConfigServerNotice(BuildContext context) =>
+      _showNotice(context.l10n.configServerMissing);
 
   /// 打开主题设置页（FlClash 把主题单独成页，这里同样处理）。
   void _openThemePage() {
@@ -143,7 +148,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final tab = _tabs[_index];
+    final tab = _tabsOf(context)[_index];
     if (!_ready) {
       return const Directionality(
         textDirection: TextDirection.ltr,
@@ -152,7 +157,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     return PrismPage(
-      title: _index == 0 && _editingDashboard ? '编辑仪表盘' : tab.label,
+      title: _index == 0 && _editingDashboard ? context.l10n.dashboardEditing : tab.label,
       actions: _actionsFor(context),
       body: switch (_index) {
         0 => DashboardView(
@@ -190,14 +195,14 @@ class _HomePageState extends State<HomePage> {
           ),
         _ => SettingsView(
             settings: widget.settings,
-            onOpenConfigServer: _showConfigServerNotice,
+            onOpenConfigServer: () => _showConfigServerNotice(context),
             onOpenTheme: _openThemePage,
             onOpenAbout: _openAboutPage,
           ),
       },
       foot: NavigationDock(
         destinations: [
-          for (final t in _tabs)
+          for (final t in _tabsOf(context))
             NavigationDockDestination(glyph: t.glyph, label: t.label),
         ],
         selectedIndex: _index,
@@ -223,13 +228,13 @@ class _HomePageState extends State<HomePage> {
             IconButtonData(
               glyph: AppGlyphs.check,
               onPressed: () => setState(() => _editingDashboard = false),
-              tooltip: '完成',
+              tooltip: context.l10n.done,
             )
           else
             IconButtonData(
               glyph: AppGlyphs.edit,
               onPressed: () => setState(() => _editingDashboard = true),
-              tooltip: '编辑仪表盘',
+              tooltip: context.l10n.dashboardEditing,
             ),
         ],
       2 => _networkActions(context),
@@ -237,7 +242,7 @@ class _HomePageState extends State<HomePage> {
           IconButtonData(
             glyph: _index == 0 ? AppGlyphs.edit : AppGlyphs.add,
             onPressed: null,
-            tooltip: _index == 0 ? '编辑布局' : '添加',
+            tooltip: _index == 0 ? context.l10n.editLayout : context.l10n.add,
           ),
         ],
     };
@@ -262,28 +267,28 @@ class _HomePageState extends State<HomePage> {
           IconButtonData(
             glyph: AppGlyphs.sort,
             onPressed: _openSortSheet,
-            tooltip: '排序',
+            tooltip: context.l10n.sortNetworks,
           ),
         IconButtonData(
           glyph: AppGlyphs.addCircle,
           onPressed: null,
-          tooltip: '新建网络',
+          tooltip: context.l10n.newNetwork,
           // 非空即表示"点这个按钮弹菜单"，走按钮同款的锚定浮层
           menuItems: () => [
             PopupMenuItem(
               glyph: AppGlyphs.edit,
-              label: '手动创建',
+              label: context.l10n.createManually,
               onPressed: () => _createNetwork(context),
             ),
             PopupMenuItem(
               glyph: AppGlyphs.importFile,
-              label: '从文件导入',
-              onPressed: _importFromFile,
+              label: context.l10n.importFromFile,
+              onPressed: () => _importFromFile(context),
             ),
             PopupMenuItem(
               glyph: AppGlyphs.link,
-              label: '从链接导入',
-              onPressed: _importFromLink,
+              label: context.l10n.importFromLink,
+              onPressed: () => _importFromLink(context),
             ),
           ],
         ),
@@ -300,13 +305,13 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _importFromFile() {
+  void _importFromFile(BuildContext context) {
     // 导入需要平台文件选择器；先给出明确提示而不是静默失败
-    _core.setError('文件导入尚未接入文件选择器');
+    _core.setError(context.l10n.importFileMissing);
   }
 
-  void _importFromLink() {
-    _core.setError('链接导入尚未实现');
+  void _importFromLink(BuildContext context) {
+    _core.setError(context.l10n.importLinkMissing);
   }
 
   Future<void> _createNetwork(BuildContext context) async {

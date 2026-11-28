@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/network_config.dart';
 
@@ -100,20 +102,20 @@ class _SortNetworksSheetState extends State<SortNetworksSheet> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ),
           centerTitle: true,
-          title: const Text('排序'),
+          title: Text(context.l10n.sortNetworks),
           // leading 里的文字按钮自带横向量，标题不再额外留白
           titleSpacing: 0,
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: _confirm,
             ),
             const SizedBox(width: 12),

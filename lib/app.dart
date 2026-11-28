@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 import 'core/settings_store.dart';
 import 'ui/app_localizations.dart';
+import 'ui/l10n.dart';
 import 'ui/home.dart';
 
 /// FlTier —— 基于 FlClash 的 Flutter + prism_ui 技术栈重建的 EasyTier 客户端。
@@ -117,7 +118,11 @@ class _EasyTierAppState extends State<EasyTierApp> {
       // **必须注册**：prism 的浮层组约会取 UiLocalizations（比如关闭按钮的
       // 无障碍文案）。缺了它断言失败、异常被手势回调吞掉，浮层完全不出现，
       // 且没有任何报错——这个坑实测花了两轮才定位到。
+      // 语言由设置驱动；null 表示跟随系统
+      locale: _settings?.locale,
+      supportedLocales: AppStrings.supportedLocales,
       localizationsDelegates: const [
+        ...AppStrings.localizationsDelegates,
         AppUiLocalizations.delegate,
         DefaultWidgetsLocalizations.delegate,
       ],

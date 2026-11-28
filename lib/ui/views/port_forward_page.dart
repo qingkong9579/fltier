@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/network_config.dart';
 
@@ -57,19 +59,19 @@ class _PortForwardPageState extends State<PortForwardPage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ),
           centerTitle: true,
-          title: const Text('端口转发'),
+          title: Text(context.l10n.portForward),
           titleSpacing: 0,
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: () => Navigator.of(context).pop(_items),
             ),
             const SizedBox(width: 12),
@@ -85,14 +87,14 @@ class _PortForwardPageState extends State<PortForwardPage> {
         ),
         children: [
           ListHeader(
-            title: '转发规则',
-            caption: '仅在地址填写完整后生效',
+            title: context.l10n.forwardingRules,
+            caption: context.l10n.ipNeedsFullAddress,
             atTop: true,
             actions: [
               IconButtonData(
                 glyph: AppGlyphs.add,
                 onPressed: _add,
-                tooltip: '添加转发',
+                tooltip: context.l10n.addForward,
               ),
             ],
           ),
@@ -101,7 +103,7 @@ class _PortForwardPageState extends State<PortForwardPage> {
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Center(
                 child: Text(
-                  '还没有转发规则',
+                  context.l10n.noForwardRules,
                   style: AppTextStyle.body.of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
@@ -159,7 +161,7 @@ class _ForwardCard extends StatelessWidget {
                 size: 20,
                 color: scheme.onSurfaceVariant,
               ),
-              title: Text(_incomplete ? '地址未填完整' : '${forward.bindIp}:${forward.bindPort} → ${forward.dstIp}:${forward.dstPort}'),
+              title: Text(_incomplete ? context.l10n.addressIncomplete : '${forward.bindIp}:${forward.bindPort} → ${forward.dstIp}:${forward.dstPort}'),
               trailing: GestureDetector(
                 onTap: onRemove,
                 child: GlyphIcon(
@@ -194,7 +196,7 @@ class _ForwardCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   _addrRow(
                     context,
-                    label: '本地地址',
+                    label: context.l10n.localAddr,
                     ip: forward.bindIp,
                     port: forward.bindPort,
                     onIp: (v) => onChanged(forward.copyWith(bindIp: v)),
@@ -203,7 +205,7 @@ class _ForwardCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   _addrRow(
                     context,
-                    label: '目标地址',
+                    label: context.l10n.dstIp,
                     ip: forward.dstIp,
                     port: forward.dstPort,
                     onIp: (v) => onChanged(forward.copyWith(dstIp: v)),
@@ -212,7 +214,7 @@ class _ForwardCard extends StatelessWidget {
                   const SizedBox(height: 8),
                   if (_incomplete)
                     Text(
-                      '地址不完整，保存时这条会被跳过',
+                      context.l10n.incompleteSkipped,
                       style: AppTextStyle.caption2.of(context)
                           .copyWith(color: scheme.error),
                     ),
@@ -258,7 +260,7 @@ class _ForwardCard extends StatelessWidget {
           flex: 2,
           child: _InlineField(
             value: port.toString(),
-            hint: '端口',
+            hint: context.l10n.ports,
             numeric: true,
             onChanged: (v) {
               final n = int.tryParse(v.trim());

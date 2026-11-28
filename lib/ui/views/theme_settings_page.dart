@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../../core/settings_store.dart';
 import '../icons/app_glyphs.dart';
 
@@ -50,8 +52,8 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
         isCompact: false,
         listenable: _barListenable,
         loading: _loading,
-        builder: (context) => const AppBar(
-          title: Text('主题'),
+        builder: (context) => AppBar(
+          title: Text(context.l10n.themeTitleShort),
           centerTitle: true,
         ),
       ),
@@ -66,10 +68,10 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
           // 液态玻璃（三档 + 预览）
           _SectionCard(
             glyph: AppGlyphs.liquidGlass,
-            title: '液态玻璃',
+            title: context.l10n.liquidGlass,
             // 可用性放在标题行右侧，与标题同一基线
             trailing: Text(
-              supported ? '' : '不可用',
+              supported ? '' : context.l10n.glassUnavailable,
               style: AppTextStyle.caption2.of(context).copyWith(
                     color: supported ? scheme.onSurfaceVariant : scheme.error,
                   ),

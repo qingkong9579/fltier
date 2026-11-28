@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../../core/core_controller.dart';
 import '../../model/node_info.dart';
 import '../icons/app_glyphs.dart';
@@ -13,10 +15,11 @@ import '../status_colors.dart';
 enum DashboardCardKind { status, speed, node, vpn }
 
 extension on DashboardCardKind {
-  String get label => switch (this) {
-        DashboardCardKind.status => '状态',
-        DashboardCardKind.speed => '网络速度',
-        DashboardCardKind.node => '本机节点',
+  /// 卡片名。需要 context 取文案，所以是方法而不是 getter。
+  String labelOf(BuildContext context) => switch (this) {
+        DashboardCardKind.status => context.l10n.cardStatus,
+        DashboardCardKind.speed => context.l10n.cardSpeed,
+        DashboardCardKind.node => context.l10n.cardNode,
         DashboardCardKind.vpn => 'VPN',
       };
 
@@ -144,7 +147,7 @@ class _DashboardViewState extends State<DashboardView>
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      '长按卡片拖动排序，点右上角移除',
+                      context.l10n.dragHint,
                       style: AppTextStyle.footnote.of(context).copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
@@ -191,7 +194,7 @@ class _DashboardViewState extends State<DashboardView>
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
                         child: Text(
-                          '已隐藏',
+                          context.l10n.hiddenSection,
                           style: AppTextStyle.subheadline.of(context).copyWith(
                               color:
                                   Theme.of(context).colorScheme.onSurfaceVariant),
@@ -202,7 +205,7 @@ class _DashboardViewState extends State<DashboardView>
                           padding: const EdgeInsets.only(bottom: 8),
                           child: _HiddenRow(
                             kind: kind,
-                            label: kind.label,
+                            label: kind.labelOf(context),
                             glyph: kind.glyph,
                             onAdd: () => setState(() {
                               _hidden.remove(kind);
@@ -264,7 +267,7 @@ class _HiddenRow extends StatelessWidget {
             title: Text(label),
             trailing: TonalButton(
               size: TonalButtonSize.compact,
-              label: '添加',
+              label: context.l10n.add,
               onPressed: onAdd,
             ),
           ),
@@ -394,7 +397,7 @@ class _StatusCard extends StatelessWidget {
             children: [
               GlyphIcon(AppGlyphs.status, size: 20, color: scheme.onSurfaceVariant),
               const SizedBox(width: 8),
-              Text('状态', style: AppTextStyle.headline.of(context)),
+              Text(context.l10n.cardStatus, style: AppTextStyle.headline.of(context)),
               const SizedBox(width: 8),
               _StatusPill(running: core.isRunning),
             ],
@@ -415,7 +418,7 @@ class _StatusCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      ip.isEmpty ? '未连接' : ip,
+                      ip.isEmpty ? context.l10n.notConnected : ip,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyle.title1.of(context).copyWith(
@@ -450,21 +453,22 @@ class _StatusCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: _MiniField(label: '运行时长', value: _fmtUptime(core.uptime)),
+                child: _MiniField(label: context.l10n.uptime, value: _fmtUptime(core.uptime)),
               ),
               Expanded(
                 child: _MiniField(
-                  label: '网络',
+                  label: context.l10n.tabNetworks,
                   value: core.runningConfig?.displayName ??
-                      (core.configs.isEmpty ? '未配置' : core.configs.first.displayName),
+                      (core.configs.isEmpty ? context.l10n.notConfigured : core.configs.first.displayName),
                 ),
               ),
               Expanded(
                 child: _MiniField(
-                  label: '对端',
+                  label: context.l10n.tabPeers,
                   value: core.peers.isEmpty
                       ? '—'
-                      : '$direct 直连${relay > 0 ? ' · $relay 中继' : ''}',
+                      : '${context.l10n.peersDirect(direct)}'
+                          '${relay > 0 ? context.l10n.peersRelay(relay) : ''}',
                 ),
               ),
             ],
@@ -542,7 +546,7 @@ class _NetworkSpeedCardState extends State<_NetworkSpeedCard> {
             children: [
               GlyphIcon(AppGlyphs.speed, size: 20, color: scheme.onSurfaceVariant),
               const SizedBox(width: 8),
-              Text('网络速度', style: AppTextStyle.headline.of(context)),
+              Text(context.l10n.cardSpeed, style: AppTextStyle.headline.of(context)),
             ],
           ),
           const SizedBox(height: 14),
@@ -551,10 +555,10 @@ class _NetworkSpeedCardState extends State<_NetworkSpeedCard> {
               Expanded(
                 child: _SpeedBlock(
                   glyph: AppGlyphs.arrowUp,
-                  label: '上传',
+                  label: context.l10n.upload,
                   value: _fmtRate(t.txRate),
                   unit: _unitOf(t.txRate),
-                  total: '总计 ${_fmtBytes(t.totalTxBytes)}',
+                  total: context.l10n.totalOf(_fmtBytes(t.totalTxBytes)),
                   color: scheme.primary,
                   values: _tx,
                   hasData: _tx.isNotEmpty,
@@ -565,10 +569,10 @@ class _NetworkSpeedCardState extends State<_NetworkSpeedCard> {
               Expanded(
                 child: _SpeedBlock(
                   glyph: AppGlyphs.arrowDown,
-                  label: '下载',
+                  label: context.l10n.download,
                   value: _fmtRate(t.rxRate),
                   unit: _unitOf(t.rxRate),
-                  total: '总计 ${_fmtBytes(t.totalRxBytes)}',
+                  total: context.l10n.totalOf(_fmtBytes(t.totalRxBytes)),
                   color: scheme.tertiary,
                   values: _rx,
                   hasData: _rx.isNotEmpty,
@@ -604,7 +608,7 @@ class _NodeCard extends StatelessWidget {
             children: [
               GlyphIcon(AppGlyphs.nodeGroup, size: 20, color: scheme.onSurfaceVariant),
               const SizedBox(width: 8),
-              Text('本机节点', style: AppTextStyle.headline.of(context)),
+              Text(context.l10n.cardNode, style: AppTextStyle.headline.of(context)),
               const Spacer(),
               if (!stun.isEmpty) _NatBadge(stun: stun),
             ],
@@ -612,23 +616,23 @@ class _NodeCard extends StatelessWidget {
           const SizedBox(height: 14),
           if (!core.isRunning)
             Text(
-              '未连接',
+              context.l10n.notConnected,
               style: AppTextStyle.body.of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
             )
           else ...[
-            _Kv(label: '主机名', value: node.displayHostname),
+            _Kv(label: context.l10n.hostname, value: node.displayHostname),
             if (node.publicIpv4.isNotEmpty)
-              _Kv(label: '公网地址', value: node.publicIpv4),
+              _Kv(label: context.l10n.publicAddress, value: node.publicIpv4),
             _Kv(
               label: 'Peer ID',
-              value: node.peerId == 0 ? '—' : node.peerId.toString(),
+              value: node.peerId == 0 ? context.l10n.emptyDash : node.peerId.toString(),
             ),
-            _Kv(label: '核心版本', value: node.version.isEmpty ? '—' : node.version),
+            _Kv(label: context.l10n.coreVersion, value: node.version.isEmpty ? context.l10n.emptyDash : node.version),
             if (node.listeners.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
-                '监听地址',
+                context.l10n.listenAddresses,
                 style: AppTextStyle.caption2.of(context)
                     .copyWith(color: scheme.onSurfaceVariant),
               ),
@@ -842,7 +846,7 @@ class _QuickSwitchCard extends StatelessWidget {
         ),
         title: Text('VPN', style: AppTextStyle.headline.of(context)),
         subtitle: Text(
-          core.busy ? '处理中…' : (core.isRunning ? '已连接' : '未启用'),
+          core.busy ? context.l10n.busy : (core.isRunning ? context.l10n.connected : context.l10n.notEnabled),
           style: AppTextStyle.footnote.of(context)
               .copyWith(color: scheme.onSurfaceVariant),
         ),
@@ -880,7 +884,7 @@ class _StatusPill extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text(
-            running ? '运行中' : '已停止',
+            running ? context.l10n.statusRunning : context.l10n.statusStopped,
             style: AppTextStyle.caption1.of(context).copyWith(
                   color: color,
                   fontWeight: FontWeight.w600,

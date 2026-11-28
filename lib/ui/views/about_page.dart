@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/update_installer.dart';
@@ -84,7 +86,7 @@ class _AboutPageState extends State<AboutPage> {
     setState(() {
       _downloading = false;
       _installMsg = switch (outcome) {
-        InstallStarted() => '已交给系统安装器，请按提示完成安装',
+        InstallStarted() => context.l10n.installHandedOff,
         InstallDenied(:final reason) => reason,
         InstallError(:final reason) => reason,
       };
@@ -113,8 +115,8 @@ class _AboutPageState extends State<AboutPage> {
         isCompact: false,
         listenable: _barListenable,
         loading: _loading,
-        builder: (context) => const AppBar(
-          title: Text('关于'),
+        builder: (context) => AppBar(
+          title: Text(context.l10n.aboutTitle),
           centerTitle: true,
         ),
       ),
@@ -144,40 +146,40 @@ class _AboutPageState extends State<AboutPage> {
           ],
           const SizedBox(height: 20),
 
-          _SectionLabel('信息'),
+          _SectionLabel(context.l10n.infoSection),
           _Group(
             children: [
-              _InfoRow(label: '应用版本', value: version),
+              _InfoRow(label: context.l10n.appVersion, value: version),
               _Divider(),
-              _InfoRow(label: 'EasyTier 核心', value: '2.7.1'),
+              _InfoRow(label: context.l10n.coreVersionLabel, value: '2.7.1'),
               _Divider(),
-              _InfoRow(label: '界面框架', value: 'Flutter + prism_ui'),
+              _InfoRow(label: context.l10n.uiFramework, value: 'Flutter + prism_ui'),
               _Divider(),
-              _InfoRow(label: '开源许可', value: 'GPL-3.0'),
+              _InfoRow(label: context.l10n.license, value: 'GPL-3.0'),
             ],
           ),
 
           const SizedBox(height: 20),
-          _SectionLabel('链接'),
+          _SectionLabel(context.l10n.linksSection),
           _Group(
             children: [
               _LinkRow(
                 glyph: AppGlyphs.code,
-                title: '源代码',
+                title: context.l10n.sourceCode,
                 subtitle: kRepoUrl,
                 url: kRepoUrl,
               ),
               _Divider(),
               _LinkRow(
                 glyph: AppGlyphs.cloudDownload,
-                title: '所有发布版本',
+                title: context.l10n.allReleases,
                 subtitle: '$kRepoUrl/releases',
                 url: '$kRepoUrl/releases',
               ),
               _Divider(),
               _LinkRow(
                 glyph: AppGlyphs.info,
-                title: '问题反馈',
+                title: context.l10n.feedback,
                 subtitle: '$kRepoUrl/issues',
                 url: '$kRepoUrl/issues',
               ),
@@ -185,24 +187,24 @@ class _AboutPageState extends State<AboutPage> {
           ),
 
           const SizedBox(height: 20),
-          _SectionLabel('致谢'),
+          _SectionLabel(context.l10n.creditsSection),
           _Group(
             children: [
               _CreditRow(
                 name: 'EasyTier',
-                role: '组网内核',
+                role: context.l10n.roleCore,
                 url: 'https://github.com/EasyTier/EasyTier',
               ),
               _Divider(),
               _CreditRow(
                 name: 'FlClash',
-                role: '界面参照',
+                role: context.l10n.roleUiRef,
                 url: 'https://github.com/chen08209/FlClash',
               ),
               _Divider(),
               _CreditRow(
                 name: 'prism_ui',
-                role: '设计系统',
+                role: context.l10n.roleDesignSystem,
                 url: 'https://github.com/chen08209/prism_ui',
               ),
             ],
@@ -211,7 +213,7 @@ class _AboutPageState extends State<AboutPage> {
           const SizedBox(height: 24),
           Center(
             child: Text(
-              '本程序以 GPL-3.0 分发，不提供任何担保',
+              context.l10n.gplNotice,
               style: AppTextStyle.caption2.of(context).copyWith(
                     color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                   ),
@@ -260,7 +262,7 @@ class _Hero extends StatelessWidget {
           Text('FlTier', style: AppTextStyle.title1.of(context)),
           const SizedBox(height: 4),
           Text(
-            'EasyTier 的 Flutter 客户端',
+            context.l10n.appTagline,
             style: AppTextStyle.footnote.of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
           ),
@@ -276,7 +278,7 @@ class _Hero extends StatelessWidget {
           TonalButton(
             size: TonalButtonSize.compact,
             glyph: AppGlyphs.refresh,
-            label: checking ? '检查中…' : '检查更新',
+            label: checking ? context.l10n.checking : context.l10n.checkUpdate,
             onPressed: checking ? null : onCheck,
           ),
         ],
@@ -313,21 +315,21 @@ class _UpdateBanner extends StatelessWidget {
       UpdateAvailable(release: final r) => (
           scheme.primary,
           AppGlyphs.cloudDownload,
-          '有新版本 ${r.tag}',
+          context.l10n.updateAvailTitle(r.tag),
           r.apk == null
-              ? '前往发布页查看'
+              ? context.l10n.gotoDownload
               : '${r.apk!.name} · ${r.apk!.sizeLabel}',
         ),
       UpToDate(:final current) => (
           scheme.tertiary,
           AppGlyphs.checkCircle,
-          '已是最新版本',
-          '当前 v$current',
+          context.l10n.upToDate,
+          context.l10n.currentVersionIs(current.toString()),
         ),
       UpdateFailed(reason: final why) => (
           scheme.error,
           AppGlyphs.warning,
-          '检查失败',
+          context.l10n.updateFailed,
           why,
         ),
     };
@@ -387,14 +389,14 @@ class _UpdateBanner extends StatelessWidget {
                   TonalButton(
                     size: TonalButtonSize.compact,
                     glyph: AppGlyphs.openExternal,
-                    label: '发布页',
+                    label: context.l10n.gotoDownload,
                     onPressed: () => _copyLink(context, release.htmlUrl),
                   ),
                   const SizedBox(width: 8),
                   TonalButton(
                     size: TonalButtonSize.compact,
                     glyph: AppGlyphs.cloudDownload,
-                    label: downloading ? '下载中…' : '下载并安装',
+                    label: downloading ? context.l10n.downloading : context.l10n.downloadAndInstall,
                     onPressed: (downloading || release.apk == null)
                         ? null
                         : () => onDownload(release.apk!),
@@ -412,7 +414,7 @@ class _UpdateBanner extends StatelessWidget {
   /// 主路径已经是应用内下载，这条只作兜底。
   void _copyLink(BuildContext context, String url) {
     Clipboard.setData(ClipboardData(text: url));
-    _toast(context, '链接已复制，可粘贴到浏览器打开');
+    _toast(context, context.l10n.linkCopiedHint);
   }
 }
 
@@ -444,7 +446,7 @@ class _DownloadBar extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           p == null
-              ? '正在连接…'
+              ? context.l10n.connecting
               : '${p.receivedLabel} / ${p.totalLabel}',
           style: AppTextStyle.caption2.of(context)
               .copyWith(color: scheme.onSurfaceVariant),
@@ -541,7 +543,7 @@ class _LinkRow extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         Clipboard.setData(ClipboardData(text: url));
-        _toast(context, '链接已复制');
+        _toast(context, context.l10n.linkCopied);
       },
       child: ListRow(
         leading: GlyphIcon(glyph, size: 20, color: scheme.onSurfaceVariant),
@@ -586,10 +588,10 @@ class _CreditRow extends StatelessWidget {
       ),
       trailing: TonalButton(
         size: TonalButtonSize.compact,
-        label: '复制链接',
+        label: context.l10n.copyLink,
         onPressed: () {
           Clipboard.setData(ClipboardData(text: url));
-          _toast(context, '已复制 $name 的地址');
+          _toast(context, context.l10n.copiedName(name));
         },
       ),
     );

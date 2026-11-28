@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/acl.dart';
 
@@ -59,19 +61,19 @@ class _AclPageState extends State<AclPage> {
                 alignment: AlignmentDirectional.centerStart,
                 child: TonalButton(
                   size: TonalButtonSize.compact,
-                  label: '取消',
+                  label: context.l10n.cancel,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
             ),
           ),
           centerTitle: true,
-          title: const Text('访问控制'),
+          title: Text(context.l10n.accessControl),
           titleSpacing: 0,
           actions: [
             TonalButton(
               size: TonalButtonSize.compact,
-              label: '保存',
+              label: context.l10n.save,
               onPressed: () => Navigator.of(context).pop(_chains),
             ),
             const SizedBox(width: 12),
@@ -87,14 +89,14 @@ class _AclPageState extends State<AclPage> {
         ),
         children: [
           ListHeader(
-            title: '规则链',
-            caption: '未命中任何规则时执行默认动作',
+            title: context.l10n.chains,
+            caption: context.l10n.chainsHint,
             atTop: true,
             actions: [
               IconButtonData(
                 glyph: AppGlyphs.add,
                 onPressed: _addChain,
-                tooltip: '添加规则链',
+                tooltip: context.l10n.addChain,
               ),
             ],
           ),
@@ -103,7 +105,7 @@ class _AclPageState extends State<AclPage> {
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Center(
                 child: Text(
-                  '未配置访问控制，所有流量放行',
+                  context.l10n.aclEmpty,
                   style: AppTextStyle.body.of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
@@ -159,7 +161,7 @@ class _ChainCard extends StatelessWidget {
               ),
               title: _NameField(
                 value: chain.name,
-                hint: '链名称',
+                hint: context.l10n.chainName,
                 onChanged: (v) => onChanged(chain.copyWith(name: v)),
               ),
               trailing: GestureDetector(
@@ -178,7 +180,7 @@ class _ChainCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _EnumRow<AclChainType>(
-                    label: '方向',
+                    label: context.l10n.direction,
                     current: chain.type,
                     options: AclChainType.values,
                     labelOf: (v) => v.label,
@@ -186,7 +188,7 @@ class _ChainCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   _EnumRow<AclAction>(
-                    label: '默认动作',
+                    label: context.l10n.defaultAction,
                     current: chain.defaultAction,
                     options: AclAction.values,
                     labelOf: (v) => v.label,
@@ -196,7 +198,7 @@ class _ChainCard extends StatelessWidget {
                   Row(
                     children: [
                       Text(
-                        '启用',
+                        context.l10n.enabled,
                         style: AppTextStyle.body.of(context),
                       ),
                       const Spacer(),
@@ -240,7 +242,7 @@ class _ChainCard extends StatelessWidget {
                     GlyphIcon(AppGlyphs.add, size: 16, color: scheme.primary),
                     const SizedBox(width: 6),
                     Text(
-                      '添加规则',
+                      context.l10n.addRule,
                       style: AppTextStyle.footnote.of(context)
                           .copyWith(color: scheme.primary),
                     ),
@@ -308,7 +310,7 @@ class _RuleTileState extends State<_RuleTile> {
                 ),
                 Expanded(
                   child: Text(
-                    r.name.isEmpty ? '未命名规则' : r.name,
+                    r.name.isEmpty ? context.l10n.namelessRule : r.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyle.body.of(context),
@@ -337,12 +339,12 @@ class _RuleTileState extends State<_RuleTile> {
               children: [
                 _NameField(
                   value: r.name,
-                  hint: '规则名称',
+                  hint: context.l10n.ruleName,
                   onChanged: (v) => widget.onChanged(r.copyWith(name: v)),
                 ),
                 const SizedBox(height: 10),
                 _EnumRow<AclAction>(
-                  label: '动作',
+                  label: context.l10n.action,
                   current: r.action,
                   options: AclAction.values,
                   labelOf: (v) => v.label,
@@ -350,7 +352,7 @@ class _RuleTileState extends State<_RuleTile> {
                 ),
                 const SizedBox(height: 8),
                 _EnumRow<AclProtocol>(
-                  label: '协议',
+                  label: context.l10n.protocol,
                   current: r.protocol,
                   options: AclProtocol.values,
                   labelOf: (v) => v.label,
@@ -358,7 +360,7 @@ class _RuleTileState extends State<_RuleTile> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '端口',
+                  context.l10n.ports,
                   style: AppTextStyle.footnote.of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
@@ -366,7 +368,7 @@ class _RuleTileState extends State<_RuleTile> {
                 _boxedField(
                   context,
                   controller: _ports,
-                  hint: '80,443 或 8000-8100（留空表示不限）',
+                  hint: context.l10n.portsHint2,
                   onChanged: (v) => widget.onChanged(
                     r.copyWith(
                       ports: v
@@ -380,7 +382,7 @@ class _RuleTileState extends State<_RuleTile> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Text('启用', style: AppTextStyle.body.of(context)),
+                    Text(context.l10n.enabled, style: AppTextStyle.body.of(context)),
                     const Spacer(),
                     Switch(
                       value: r.enabled,

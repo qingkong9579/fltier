@@ -37,6 +37,17 @@ class SettingsStore extends ChangeNotifier {
   bool get enableBlur => _prefs.getBool(_kBlur) ?? true;
   bool get autoConnect => _prefs.getBool(_kAutoConnect) ?? false;
 
+  /// 设置里的语言值映射到 Locale。
+  ///
+  /// 0=跟随系统时返回 null，交给 Flutter 按设备语言解析；
+  /// 1=中文，2=英文。之前这个值只被存下来、从没传给 PrismApp，
+  /// 所以切换语言界面上毫无变化。
+  Locale? get locale => switch (language) {
+        1 => const Locale('zh'),
+        2 => const Locale('en'),
+        _ => null,
+      };
+
   /// 0/1/2 的语义值。界面与 app.dart 都用它，避免依赖 ThemeMode 的导入来源。
   AppThemeMode get themeMode => switch (darkMode) {
         1 => AppThemeMode.light,

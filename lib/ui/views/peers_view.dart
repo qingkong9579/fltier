@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/peer.dart';
 import '../status_colors.dart';
@@ -45,16 +47,16 @@ class PeersView extends StatelessWidget {
       children: [
         if (direct.isNotEmpty) ...[
           ListHeader(
-            title: '直连',
-            caption: '${direct.length} 个节点',
+            title: context.l10n.direct,
+            caption: context.l10n.nodesCount(direct.length),
           ),
           _PeerGroup(peers: direct, onCopy: onCopy),
         ],
         if (relay.isNotEmpty) ...[
           const ListSectionGap(),
           ListHeader(
-            title: '中继',
-            caption: '${relay.length} 个节点',
+            title: context.l10n.relay,
+            caption: context.l10n.nodesCount(relay.length),
           ),
           _PeerGroup(peers: relay, onCopy: onCopy),
         ],
@@ -154,7 +156,7 @@ class _PeerRowState extends State<_PeerRow> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            _subtitleOf(peer),
+                            _subtitleOf(context, peer),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppTextStyle.footnote.of(context).copyWith(
@@ -201,17 +203,17 @@ class _PeerRowState extends State<_PeerRow> {
                     color: scheme.onSurface.withValues(alpha: 0.1),
                   ),
                   const SizedBox(height: 10),
-                  _InfoRow(label: '版本', value: peer.version.isEmpty ? '-' : peer.version),
+                  _InfoRow(label: context.l10n.versionLabel, value: peer.version.isEmpty ? '-' : peer.version),
                   _InfoRow(
                     label: 'Peer ID',
                     value: peer.peer?.peerId.toString() ?? '-',
                   ),
                   if (peer.localAddr.isNotEmpty)
-                    _InfoRow(label: '本地隧道', value: peer.localAddr),
+                    _InfoRow(label: context.l10n.localTunnel, value: peer.localAddr),
                   if (peer.remoteAddr.isNotEmpty)
-                    _InfoRow(label: '远端隧道', value: peer.remoteAddr),
+                    _InfoRow(label: context.l10n.remoteTunnel, value: peer.remoteAddr),
                   for (final c in peer.route.proxyCidrs)
-                    _InfoRow(label: '代理网段', value: c),
+                    _InfoRow(label: context.l10n.proxyCidrs, value: c),
                 ],
               ],
             ),
@@ -229,12 +231,12 @@ class _PeerRowState extends State<_PeerRow> {
     );
   }
 
-  static String _subtitleOf(PeerRoutePair p) {
+  String _subtitleOf(BuildContext context, PeerRoutePair p) {
     final parts = <String>[];
     final ip = p.route.ipv4Addr;
     if (ip != null && ip.isNotEmpty) parts.add(ip);
-    if (p.route.isRelay) parts.add('经中继');
-    return parts.isEmpty ? '—' : parts.join(' · ');
+    if (p.route.isRelay) parts.add(context.l10n.viaRelay);
+    return parts.isEmpty ? context.l10n.emptyDash : parts.join(' · ');
   }
 }
 
@@ -251,19 +253,19 @@ class _StatsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _Stat(
-            label: '发送',
+            label: context.l10n.sent,
             value: _fmtBytes(stats?.txBytes ?? 0),
           ),
         ),
         Expanded(
           child: _Stat(
-            label: '接收',
+            label: context.l10n.received,
             value: _fmtBytes(stats?.rxBytes ?? 0),
           ),
         ),
         Expanded(
           child: _Stat(
-            label: '丢包',
+            label: context.l10n.lossRate,
             // 没有 stats 时显示 "-"：0% 和"无数据"是两回事
             value: stats == null
                 ? '-'
@@ -372,7 +374,7 @@ class _RouteBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppCorner.full),
       ),
       child: Text(
-        relay ? '中继' : '直连',
+        relay ? context.l10n.relay : context.l10n.direct,
         style: AppTextStyle.caption2.of(context).copyWith(
               color: color,
               fontWeight: FontWeight.w600,
@@ -413,14 +415,14 @@ class _EmptyState extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                '暂无连接的对端',
+                context.l10n.noPeersYet,
                 style: AppTextStyle.body.of(context).copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
               ),
               const SizedBox(height: 6),
               Text(
-                '启动网络后，这里会列出所有可达节点',
+                context.l10n.noPeersHint,
                 style: AppTextStyle.footnote.of(context).copyWith(
                       color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
                     ),

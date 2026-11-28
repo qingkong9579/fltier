@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../icons/app_glyphs.dart';
 import '../../model/network_config.dart';
 import '../status_colors.dart';
@@ -98,26 +100,27 @@ class _NetworkCard extends StatelessWidget {
 
   /// 长按菜单。结构与 FlClash 的配置菜单一致：常用操作在前，
   /// 破坏性操作单独分组放最后，避免误触。
-  List<PopupMenuItem> _menuItems() => [
+  /// 菜单项文案随语言变化，需要传入 context。
+  List<PopupMenuItem> _menuItems(BuildContext context) => [
         PopupMenuItem(
           glyph: AppGlyphs.edit,
-          label: '编辑',
+          label: context.l10n.edit,
           onPressed: onEdit,
         ),
         PopupMenuItem(
           glyph: running ? AppGlyphs.block : AppGlyphs.bolt,
-          label: running ? '停止' : '启动',
+          label: running ? context.l10n.stopNetwork : context.l10n.startNetwork,
           onPressed: onToggle,
         ),
         PopupMenuItem(
           glyph: AppGlyphs.copy,
-          label: '复制配置',
+          label: context.l10n.copyConfig,
           onPressed: onCopy,
         ),
         PopupMenuItem(
           section: const PopupMenuSection(),
           glyph: AppGlyphs.delete,
-          label: '删除',
+          label: context.l10n.delete,
           danger: true,
           onPressed: onDelete,
         ),
@@ -133,7 +136,7 @@ class _NetworkCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 16, right: 16, bottom: 10),
       child: ContextMenuRegion(
-        menuItems: _menuItems(),
+        menuItems: _menuItems(context),
         child: Card(
           radius: AppCorner.xl,
           isSelected: selected,
@@ -180,7 +183,7 @@ class _NetworkCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          running ? '运行中' : '已停止',
+                          running ? context.l10n.statusRunning : context.l10n.statusStopped,
                           style: AppTextStyle.footnote.of(context).copyWith(
                                 color: statusColor,
                                 fontWeight: FontWeight.w600,
@@ -204,12 +207,12 @@ class _NetworkCard extends StatelessWidget {
               Row(
                 children: [
                   _Field(
-                    label: '虚拟 IP',
-                    value: config.dhcp ? '自动分配' : config.virtualIpv4,
+                    label: context.l10n.virtualIp,
+                    value: config.dhcp ? context.l10n.autoAssign : config.virtualIpv4,
                   ),
                   const SizedBox(width: 24),
                   _Field(
-                    label: '网络',
+                    label: context.l10n.tabNetworks,
                     value: config.networkName,
                   ),
                 ],
@@ -277,7 +280,7 @@ class _AddButton extends StatelessWidget {
             GlyphIcon(AppGlyphs.add, size: 18, color: scheme.onSurfaceVariant),
             const SizedBox(width: 8),
             Text(
-              '新建网络',
+              context.l10n.newNetwork,
               style: AppTextStyle.body.of(context).copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -311,7 +314,7 @@ class _EmptyState extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                '还没有网络配置',
+                context.l10n.noNetworks,
                 style: AppTextStyle.body.of(context).copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -327,7 +330,7 @@ class _EmptyState extends StatelessWidget {
                     borderRadius: BorderRadius.circular(AppCorner.lg),
                   ),
                   child: Text(
-                    '创建网络',
+                    context.l10n.createNetwork,
                     style: AppTextStyle.body.of(context).copyWith(
                           color: scheme.onPrimary,
                           fontWeight: FontWeight.w600,

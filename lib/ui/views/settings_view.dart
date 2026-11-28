@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart';
 import 'package:prism_ui/prism_ui.dart';
 
+import '../l10n.dart';
+
 import '../../core/settings_store.dart';
 import '../icons/app_glyphs.dart';
 
@@ -36,26 +38,26 @@ class SettingsView extends StatelessWidget {
     return ListView(
       padding: EdgeInsets.fromLTRB(0, context.contentTopPadding, 0, 140),
       children: [
-        _GroupHeader(title: '连接'),
+        _GroupHeader(title: context.l10n.sectionConnection),
         _Group(
           children: [
             _ChevronRow(
               glyph: AppGlyphs.cloudSync,
-              title: '配置服务器',
-              subtitle: '远程下发网络配置',
+              title: context.l10n.configServer,
+              subtitle: context.l10n.configServerHint,
               onTap: onOpenConfigServer,
             ),
             _SwitchRow(
               glyph: AppGlyphs.vpn,
-              title: '开机自动连接',
-              subtitle: '启动应用后自动恢复上次的网络',
+              title: context.l10n.autoConnect,
+              subtitle: context.l10n.autoConnectHint,
               value: s?.autoConnect ?? false,
               onChanged: (v) => s?.setAutoConnect(v),
             ),
           ],
         ),
         const ListSectionGap(),
-        _GroupHeader(title: '外观'),
+        _GroupHeader(title: context.l10n.sectionAppearance),
         _Group(
           children: [
             Padding(
@@ -71,12 +73,12 @@ class SettingsView extends StatelessWidget {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 12),
-                      Text('主题模式', style: AppTextStyle.body.of(context)),
+                      Text(context.l10n.themeMode, style: AppTextStyle.body.of(context)),
                     ],
                   ),
                   const SizedBox(height: 12),
                   SegmentedControl<int>(
-                    segments: const [(0, '跟随系统'), (1, '浅色'), (2, '深色')],
+                    segments: [(0, context.l10n.followSystem), (1, context.l10n.light), (2, context.l10n.dark)],
                     value: s?.darkMode ?? 0,
                     onChanged: (v) => s?.setDarkMode(v),
                     stretches: true,
@@ -99,12 +101,12 @@ class SettingsView extends StatelessWidget {
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                       const SizedBox(width: 12),
-                      Text('语言', style: AppTextStyle.body.of(context)),
+                      Text(context.l10n.language, style: AppTextStyle.body.of(context)),
                     ],
                   ),
                   const SizedBox(height: 12),
                   SegmentedControl<int>(
-                    segments: const [(0, '跟随系统'), (1, '中文'), (2, 'English')],
+                    segments: [(0, context.l10n.followSystem), (1, context.l10n.chinese), (2, 'English')],
                     value: s?.language ?? 0,
                     onChanged: (v) => s?.setLanguage(v),
                     stretches: true,
@@ -118,47 +120,47 @@ class SettingsView extends StatelessWidget {
             // 副标题直接显示当前档位，不点进去也知道现在是什么。
             _ChevronRow(
               glyph: AppGlyphs.liquidGlass,
-              title: '液态玻璃',
+              title: context.l10n.liquidGlass,
               subtitle: (s?.liquidGlass ?? LiquidGlassSetting.initial).label,
               onTap: onOpenTheme,
             ),
             _Divider(),
             _SwitchRow(
               glyph: AppGlyphs.pureBlack,
-              title: '纯黑模式',
-              subtitle: '深色主题使用纯黑底，适合 OLED 屏',
+              title: context.l10n.pureBlack,
+              subtitle: context.l10n.pureBlackHint,
               value: s?.pureBlack ?? false,
               onChanged: (v) => s?.setPureBlack(v),
             ),
           ],
         ),
         const ListSectionGap(),
-        _GroupHeader(title: '核心'),
+        _GroupHeader(title: context.l10n.sectionCore),
         _Group(
           children: [
             _ChevronRow(
               glyph: AppGlyphs.speed,
-              title: 'UDP 前向纠错',
-              subtitle: '弱网加速 · 实验性',
+              title: context.l10n.udpFec,
+              subtitle: context.l10n.udpFecHint,
               onTap: () {},
             ),
             _Divider(),
             _ChevronRow(
               glyph: AppGlyphs.dns,
-              title: 'Magic DNS',
+              title: context.l10n.magicDns,
               subtitle: '静态记录 0 条',
               onTap: () {},
             ),
           ],
         ),
         const ListSectionGap(),
-        _GroupHeader(title: '关于'),
+        _GroupHeader(title: context.l10n.aboutTitle),
         _Group(
           children: [
             _ChevronRow(
               glyph: AppGlyphs.info,
-              title: '版本与致谢',
-              subtitle: '核心 2.7.1 · GPL-3.0',
+              title: context.l10n.versionCredits,
+              subtitle: context.l10n.versionCreditsHint,
               onTap: onOpenAbout,
             ),
           ],
