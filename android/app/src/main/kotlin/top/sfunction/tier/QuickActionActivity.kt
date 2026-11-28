@@ -84,7 +84,7 @@ class QuickActionActivity : Activity() {
 
         val vpn = Intent(this, EasyTierVpnService::class.java).apply {
             putExtra("instance_name", name)
-            putExtra("ipv4_address", ipv4FromToml(toml))
+            putExtra("ipv4_address", resolveIpv4(toml))
         }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             startForegroundService(vpn)
@@ -96,12 +96,58 @@ class QuickActionActivity : Activity() {
         EasyTierTileService.requestStateUpdate(this)
     }
 
-    /** 与磁贴里同一套规则：只取 [network_identity] 段内的 ipv4。 */
-    private fun ipv4FromToml(toml: String): String {
+    /**
+     * 决定交给 VpnService 的地址。
+     *
+     * TOML 里有 ipv4 就用它；DHCP 模式下没有这一行，地址要等核心跟网络
+     * 协商完才有。此时直接用默认网段会让 tun0 完全没有到对端的路由
+     * （对端在 10.126.126.0/24，tun 却在 10.144.144.0/24），访问对端
+     * 报 Network is unreachable。所以先等核心把地址定下来。
+     */
+    private fun resolveIpv4(toml: String): String {
+        val fromToml = ipv4FromToml(toml)
+        if (fromToml != null) return fromToml
+
+        // DHCP：最多等 3 秒
+        repeat(15) {
+            Thread.sleep(200)
+            val ip = virtualIpv4FromCore()
+            if (ip != null) {
+                Log.i(TAG, "dhcp address from core: $ip")
+                return ip
+            }
+        }
+        Log.w(TAG, "dhcp address not available, falling back")
+        return "10.144.144.1/24"
+    }
+
+    /** 从 collectNetworkInfos 里取本机 virtual_ipv4。 */
+    private fun virtualIpv4FromCore(): String? {
+        val raw = try {
+            EasyTierJNI.collectNetworkInfos(1 shl 20)
+        } catch (e: Exception) {
+            return null
+        } ?: return null
+
+        // 只取 "virtual_ipv4" 里第一个 addr 的数值，避免为此引入 JSON 库
+        val addr = Regex(""""addr"\s*:\s*(\d+)""").find(raw)?.groupValues?.getOrNull(1)
+            ?: return null
+        val len = Regex(""""network_length"\s*:\s*(\d+)""").find(raw)?.groupValues?.getOrNull(1)
+            ?: return null
+        val v = addr.toLongOrNull() ?: return null
+        val prefix = len.toIntOrNull() ?: return null
+        val ip = listOf(24, 16, 8, 0).joinToString(".") { shift ->
+            ((v shr shift) and 0xFF).toString()
+        }
+        return "$ip/$prefix"
+    }
+
+    /** 只取 [network_identity] 段内的 ipv4；没有则返回 null（DHCP）。 */
+    private fun ipv4FromToml(toml: String): String? {
         val section = toml.indexOf("[network_identity]")
         val body = if (section >= 0) toml.substring(section) else toml
         val m = Regex("""(?m)^\s*ipv4\s*=\s*"([^"]+)"""").find(body)
-        return m?.groupValues?.getOrNull(1) ?: "10.144.144.1/24"
+        return m?.groupValues?.getOrNull(1)
     }
 
     private fun openApp() {

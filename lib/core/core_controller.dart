@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -216,6 +217,55 @@ class CoreController extends ChangeNotifier {
     _monitor.start();
   }
 
+  /// 等核心分配到虚拟 IPv4。
+  ///
+  /// DHCP 是异步的：`runNetwork` 只负责把实例拉起来，地址要等它跟网络
+  /// 协商完才出现在 `collectInfos` 里。最多等 3 秒，拿不到就返回 null，
+  /// 由调用方回落到默认网段（此时虽然可能不通，但至少 TUN 能建起来，
+  /// 界面也有东西可显示）。
+  Future<String?> _awaitDhcpAddress() async {
+    for (var i = 0; i < 15; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      try {
+        final res = await _client.collectInfos();
+        final ip = _parseVirtualIpv4(res);
+        if (ip != null && ip.isNotEmpty) return ip;
+      } catch (_) {
+        // 核心刚起来时 RPC 可能还没就绪，继续等
+      }
+    }
+    return null;
+  }
+
+  /// 从 collectInfos 的返回里取本机虚拟 IPv4。
+  ///
+  /// 返回形状是 `{map: {<instance>: {my_node_info: {...}}}}`，
+  /// 与 CoreMonitor 共用同一套解析，避免两处对不上。
+  String? _parseVirtualIpv4(CoreResult res) {
+    final raw = res.json;
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final outer = decoded.cast<String, dynamic>();
+      Map<String, dynamic>? instance;
+      final instances = outer['map'];
+      if (instances is Map && instances.isNotEmpty) {
+        final first = instances.values.first;
+        if (first is Map) instance = first.cast<String, dynamic>();
+      }
+      instance ??= outer.containsKey('my_node_info') ? outer : null;
+      if (instance == null) return null;
+
+      final node = instance['my_node_info'];
+      if (node is! Map) return null;
+      final ip = NodeInfo.fromJson(node.cast<String, dynamic>()).virtualIpv4;
+      return ip.isEmpty ? null : ip;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 删实例，失败不抛：实例可能本就不存在，那不是错误。
   Future<void> _deleteInstanceQuietly(NetworkConfig config) async {
     final name = config.instanceName.isNotEmpty
@@ -278,7 +328,14 @@ class CoreController extends ChangeNotifier {
       return false;
     }
 
-    final ipv4 = config.dhcp ? '10.144.144.1/24' : config.virtualIpv4;
+    // DHCP 模式下地址由核心向网络申请，启动时还不知道。
+    // 原先写死 10.144.144.1/24 是 EasyTier 的默认网段，与实际网络
+    // （例如 10.126.126.0/24）不符，导致 tun0 上没有任何到对端网段的
+    // 路由，访问对端直接 Network is unreachable。
+    // 这里先等核心把地址定下来，再用真实地址建 TUN。
+    final ipv4 = config.dhcp
+        ? (await _awaitDhcpAddress() ?? '10.144.144.1/24')
+        : config.virtualIpv4;
     final vpn = await _client.startVpn(
       instanceName: config.instanceName.isNotEmpty
           ? config.instanceName
