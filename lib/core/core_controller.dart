@@ -199,8 +199,13 @@ class CoreController extends ChangeNotifier {
       return;
     }
 
-    // VPN 没在跑说明磁贴/服务已停，只是记录没清干净
+    // VPN 没在跑，但记录还在：说明之前停得不彻底。
+    //
+    // 只清记录是不够的——进程若仍活着，核心实例对象还在内存里，
+    // 下次 start() 调 runNetworkInstance 会撞 "instance already exists"，
+    // 于是应用再也启动不了。必须把实例一并删掉。
     if (!_vpnRunning) {
+      await _deleteInstanceQuietly(config);
       await _store?.setLastRunningId(null);
       return;
     }
@@ -209,6 +214,18 @@ class CoreController extends ChangeNotifier {
     // 启动时间没有持久化，用进程启动时刻近似，至少时长会正常走
     _startedAt = DateTime.now();
     _monitor.start();
+  }
+
+  /// 删实例，失败不抛：实例可能本就不存在，那不是错误。
+  Future<void> _deleteInstanceQuietly(NetworkConfig config) async {
+    final name = config.instanceName.isNotEmpty
+        ? config.instanceName
+        : config.networkName;
+    try {
+      await _client.deleteInstance(name);
+    } catch (_) {
+      // 调用方走到这里本来就是"清理残留"，失败不影响后续
+    }
   }
 
   @override
@@ -248,6 +265,12 @@ class CoreController extends ChangeNotifier {
     }
 
     final toml = generateToml(config);
+
+    // 兜底：同名实例可能还挂在核心内存里（上一次停得不彻底、或用户
+    // 强杀进程前状态没落盘）。不清掉的话 runNetwork 会直接报
+    // "instance already exists"，表现为应用再也起不了网络。
+    await _deleteInstanceQuietly(config);
+
     final run = await _client.runNetwork(toml);
     if (!run.ok) {
       _busy = false;
