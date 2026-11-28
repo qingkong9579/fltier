@@ -84,6 +84,7 @@ class CoreController extends ChangeNotifier {
     _nodeSub = _monitor.node.listen((n) {
       _node = n;
       notifyListeners();
+      _checkRemoteCidrChanges();
       // 在这里推：peers/node/traffic 三个流各自独立到达，
       // 挂在 traffic 上会读到尚未更新的 _peers，导致通知里的
       // 直连数与界面显示不一致。node 是三者中最后完成的一环，
@@ -160,6 +161,13 @@ class CoreController extends ChangeNotifier {
     }
   }
 
+  /// 上一次建 TUN 时用到的远端网段集合。
+  ///
+  /// Android 的路由只能在 establish() 时确定，运行时加不进去。所以一旦
+  /// 对端公布了新的代理网段，唯一能让系统路由跟上的办法就是重建 TUN ——
+  /// 官方客户端也是这么做的（ProxyCidrsUpdated -> 重启实例）。
+  Set<String> _activeRemoteCidrs = <String>{};
+
   /// 上次推送通知的时间。轮询是 1 Hz，通知没必要跟着刷新那么勤。
   DateTime? _lastNotifPush;
 
@@ -216,6 +224,67 @@ class CoreController extends ChangeNotifier {
     _startedAt = DateTime.now();
     _monitor.start();
   }
+
+  /// 远端网段变了就重建隧道，让系统路由跟上。
+  ///
+  /// 只在长时间没有重建时执行一次，避免对端频繁上下线导致反复重连。
+  Future<void> _checkRemoteCidrChanges() async {
+    if (!_vpnRunning || _busy || _rebuilding) return;
+    final now = DateTime.now();
+    if (_lastRebuild != null &&
+        now.difference(_lastRebuild!).inSeconds < 20) {
+      return;
+    }
+
+    final current = (await _remoteProxyCidrs()).toSet();
+    if (current.difference(_activeRemoteCidrs).isEmpty) return;
+
+    final config = _running;
+    if (config == null) return;
+
+    _rebuilding = true;
+    _lastRebuild = now;
+    try {
+      // 走正常的 stop/start，重建 TUN 以获得新的路由表
+      await stop();
+      await start(config);
+    } catch (_) {
+      // 重建失败不该让应用卡在 busy 状态
+    } finally {
+      _rebuilding = false;
+    }
+  }
+
+  bool _rebuilding = false;
+  DateTime? _lastRebuild;
+
+  /// 收集所有对端公布的 proxy_cidrs。
+  ///
+  /// 这些是"对端背后的局域网网段"。核心通过 OSPF 路由知道它们，但
+  /// Android 的路由表是独立的 —— 不把它们加进 VpnService，发往这些
+  /// 网段的包会走默认网关而不是隧道，表现为对端局域网完全不可达。
+  ///
+  /// 注意：路由必须在 establish 时确定，运行时加不进去，所以只能在这里
+  /// 一次性取走。对端晚于此刻才连上时不会自动补路由。
+  Future<List<String>> _remoteProxyCidrs() async {
+    final found = <String>{};
+    try {
+      final res = await _client.collectInfos();
+      final raw = res.json;
+      if (raw == null || raw.isEmpty) return const [];
+      for (final m in RegExp(r'"proxy_cidrs"\s*:\s*\[([^\]]*)\]').allMatches(raw)) {
+        for (final q in RegExp(r'"([^"]+)"').allMatches(m.group(1) ?? '')) {
+          final cidr = q.group(1);
+          if (cidr != null && _ipv4CidrPattern.hasMatch(cidr)) found.add(cidr);
+        }
+      }
+    } catch (_) {
+      // 拿不到就不加，总比起不来好
+    }
+    return found.toList();
+  }
+
+  static final _ipv4CidrPattern = RegExp(r'^\d{1,3}(\.\d{1,3}){3}/\d{1,2}$');
 
   /// 等核心分配到虚拟 IPv4。
   ///
@@ -336,12 +405,17 @@ class CoreController extends ChangeNotifier {
     final ipv4 = config.dhcp
         ? (await _awaitDhcpAddress() ?? '10.144.144.1/24')
         : config.virtualIpv4;
+    final remoteCidrs = await _remoteProxyCidrs();
     final vpn = await _client.startVpn(
       instanceName: config.instanceName.isNotEmpty
           ? config.instanceName
           : config.networkName,
       ipv4Address: ipv4,
-      proxyCidrs: config.proxyCidrs,
+      // 两件事合在一起交给 VpnService：
+      //  * config.proxyCidrs —— 用户显式声明的网段
+      //  * 远端对端公布的网段 —— 核心已经知道要走哪个对端，但系统
+      //    路由表里没有，包根本进不了 tun0（访问对端局域网不通的根因）
+      proxyCidrs: [...config.proxyCidrs, ...remoteCidrs],
     );
     if (!vpn.ok) {
       // VPN 起不来就把核心实例收掉，避免留下没接 TUN 的空跑实例
@@ -354,6 +428,7 @@ class CoreController extends ChangeNotifier {
     _running = config;
     _startedAt = DateTime.now();
     _vpnRunning = true;
+    _activeRemoteCidrs = remoteCidrs.toSet();
     _busy = false;
     _monitor.start();
     // 磁贴（原生侧）要读这个名字来显示副标题、并在点击时恢复上次网络，
