@@ -29,6 +29,9 @@ object TileState {
     private const val KEY_ID = "flutter.last_running_id"
     private const val KEY_NAME = "flutter.last_running_name"
     private const val KEY_TOML = "flutter.last_running_toml"
+    // 从未启动过时，用 Flutter 预先渲染好的候选配置
+    private const val KEY_LAUNCH_NAME = "flutter.launch_name"
+    private const val KEY_LAUNCH_TOML = "flutter.launch_toml"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -40,8 +43,25 @@ object TileState {
     fun runningToml(context: Context): String? =
         prefs(context).getString(KEY_TOML, null)?.takeIf { it.isNotEmpty() }
 
-    fun hasConfig(context: Context): Boolean =
-        runningName(context) != null && runningToml(context) != null
+    /**
+     * 可启动的配置。
+     *
+     * 优先级由 Flutter 侧在写入时决定（上次成功启动的 > 排列第一的），
+     * 这里只按 running_* 优先、launch_* 兜底的顺序读：running_* 是
+     * 真正的"正在运行"记录，比预渲染的候选更新鲜。
+     */
+    fun launchName(context: Context): String? =
+        runningName(context)
+            ?: prefs(context).getString(KEY_LAUNCH_NAME, null)?.takeIf { it.isNotEmpty() }
+
+    fun launchToml(context: Context): String? =
+        runningToml(context)
+            ?: prefs(context).getString(KEY_LAUNCH_TOML, null)?.takeIf { it.isNotEmpty() }
+
+    fun hasLaunchConfig(context: Context): Boolean =
+        launchName(context) != null && launchToml(context) != null
+
+    fun hasConfig(context: Context): Boolean = hasLaunchConfig(context)
 
     /**
      * 是否真的在运行。

@@ -240,7 +240,7 @@ class _ClientCard extends StatelessWidget {
               ),
               title: _TextField(
                 value: client.name,
-                hint: '客户端 ${index + 1}',
+                hint: context.l10n.clientN(index + 1),
                 onChanged: (v) => onChanged(client.copyWith(name: v)),
               ),
               trailing: GestureDetector(

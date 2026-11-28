@@ -98,8 +98,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                 if (!supported) ...[
                   const SizedBox(height: 10),
                   Text(
-                    '当前渲染环境不支持液态玻璃：该效果需要 GPU 着色器，'
-                    '软件渲染下会失败。真机上可正常使用。',
+                    context.l10n.glassUnsupportedShort,
                     style: AppTextStyle.caption2.of(context)
                         .copyWith(color: scheme.onSurfaceVariant),
                   ),
@@ -204,7 +203,12 @@ class _GlassOption extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              mode.label,
+              // 用 l10n 而不是枚举里写死的中文
+              switch (mode) {
+                LiquidGlassSetting.none => context.l10n.glassNone,
+                LiquidGlassSetting.standard => context.l10n.glassStandard,
+                LiquidGlassSetting.ultra => context.l10n.glassUltra,
+              },
               style: AppTextStyle.caption1.of(context).copyWith(
                     color: accent,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

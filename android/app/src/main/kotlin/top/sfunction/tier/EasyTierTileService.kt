@@ -1,11 +1,9 @@
 package top.sfunction.tier
 
-import com.easytier.jni.EasyTierJNI
 
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -99,74 +97,33 @@ class EasyTierTileService : TileService() {
         tile.updateTile()
     }
 
+    /**
+     * 磁贴只负责把动作交给 [QuickActionActivity] 执行。
+     *
+     * 不在这里直接启停：`onClick` 返回后 TileService 可能立刻被回收，
+     * 而启动核心要加载 JNI、要起前台服务，很容易半途被打断
+     * （实测点击无反应）。Activity 有正常的生命周期，能把流程走完。
+     *
+     * `startActivityAndCollapse` 同时负责收起通知面板——这也是必须的，
+     * 否则用户点完磁贴，面板还开着。
+     */
     private fun handleClick() {
-        val running = TileState.isRunning(this)
-        Log.i(TAG, "tile click, running=$running")
-
-        if (running) {
-            stopVpn()
-            return
+        val intent = Intent(this, QuickActionActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(QuickActionActivity.EXTRA_ACTION, QuickActionActivity.ACTION_TOGGLE)
         }
-
-        if (!TileState.hasConfig(this)) {
-            Log.i(TAG, "no saved config, opening app to create one")
-            openApp(navigateToCreate = true)
-            return
-        }
-
-        if (VpnService.prepare(applicationContext) != null) {
-            // 未授权：拉起主界面走授权，授权后用户再点一次磁贴
-            Log.i(TAG, "VPN permission missing, opening app")
-            openApp()
-            return
-        }
-
-        startVpn()
-    }
-
-    /** 停止：清核心实例、清 prefs、停服务。三者缺一都会留下错位状态。 */
-    private fun stopVpn() {
-        TileState.markStopped(this)
-        startService(
-            Intent(this, EasyTierVpnService::class.java).putExtra("stop_vpn", true),
-        )
-        requestStateUpdate(this)
-        Log.i(TAG, "stopped from tile")
-    }
-
-    private fun startVpn() {
-        val name = TileState.runningName(this)
-        val toml = TileState.runningToml(this)
-        if (name == null || toml == null) {
-            openApp()
-            return
-        }
-        if (!EasyTierJNI.isNativeLoaded) {
-            Log.e(TAG, "native library not loaded")
-            openApp()
-            return
-        }
-
-        // 冷启动场景进程是死的，核心还没起：必须先 runNetwork 再交 fd，
-        // 顺序反了 setTunFd 会找不到实例而静默失败。
-        val code = EasyTierJNI.runNetworkInstance(toml)
-        if (code != 0) {
-            Log.e(TAG, "runNetworkInstance failed: ${EasyTierJNI.getLastError()}")
-            openApp()
-            return
-        }
-        Log.i(TAG, "core started from tile for $name")
-
-        val intent = Intent(this, EasyTierVpnService::class.java).apply {
-            putExtra("instance_name", name)
-            putExtra("ipv4_address", ipv4FromToml(toml))
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val pending = PendingIntent.getActivity(
+                this,
+                2,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            startActivityAndCollapse(pending)
         } else {
-            startService(intent)
+            @Suppress("DEPRECATION")
+            startActivityAndCollapse(intent)
         }
-        requestStateUpdate(this)
     }
 
     /**

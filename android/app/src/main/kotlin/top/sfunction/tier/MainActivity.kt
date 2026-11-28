@@ -19,6 +19,24 @@ class MainActivity : FlutterActivity() {
     /// VPN 授权请求的回调：`VpnService.prepare` 弹系统对话框后，结果从这里回来。
     var pendingVpnResult: MethodChannel.Result? = null
 
+    /** 让 VpnService 在无 Activity 时也能把停机事件推给 Flutter。 */
+    object Notify {
+        @Volatile
+        private var sink: EventChannel.EventSink? = null
+
+        fun bind(s: EventChannel.EventSink?) {
+            sink = s
+        }
+
+        fun stopped() {
+            sink?.let { s ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    s.success("""{"event":"vpn_stopped"}""")
+                }
+            }
+        }
+    }
+
     companion object {
         const val EVENT_CHANNEL = "top.sfunction.tier/events"
         private const val VPN_PERMISSION_REQUEST = 0x5601
@@ -60,10 +78,12 @@ class MainActivity : FlutterActivity() {
                 object : EventChannel.StreamHandler {
                     override fun onListen(args: Any?, sink: EventChannel.EventSink?) {
                         eventSink = sink
+                        Notify.bind(sink)
                     }
 
                     override fun onCancel(args: Any?) {
                         eventSink = null
+                        Notify.bind(null)
                     }
                 },
             )

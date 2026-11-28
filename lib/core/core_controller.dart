@@ -60,6 +60,7 @@ class CoreController extends ChangeNotifier {
   StreamSubscription<List<PeerRoutePair>>? _peerSub;
   StreamSubscription<TrafficSample>? _trafficSub;
   StreamSubscription<NodeInfo>? _nodeSub;
+  StreamSubscription<String>? _eventSub;
 
   /// 初始化：载入配置、订阅实时数据、恢复上次运行状态。
   Future<void> init() async {
@@ -89,12 +90,73 @@ class CoreController extends ChangeNotifier {
       _pushNotificationStats();
     });
 
+    // 磁贴/系统可能在没有界面的情况下停掉 VPN，这里接收通知并同步本地状态，
+    // 否则 monitor 会继续轮询已死的实例，页面看起来"卡住"。
+    _eventSub = _client.configServerEvents.listen((raw) {
+      if (raw.contains('vpn_stopped')) _onVpnStoppedExternally();
+    });
+
+    // 给磁贴准备一份可启动的配置。
+    //
+    // last_running_* 只在"成功启动过"之后才有值，拿它当磁贴的启动源会让
+    // 从没在应用内启动过的用户点磁贴只打开应用、起不了核心——实测如此。
+    // 这里另存一份"候选配置"，磁贴优先用它。
+    await _publishLaunchConfig();
+
     await refreshVpnState();
     // 磁贴可能在 Flutter 未运行时就把网络起来了：此时 _running 还是 null，
     // 界面会显示"未连接"而实际在跑，且 stop() 因 _running == null 直接返回，
     // 用户点停止没有任何反应。这里按 prefs 里记录的运行态把它接续回来。
     await _recoverRunningState();
     notifyListeners();
+  }
+
+  /// VPN 被外部停掉（磁贴、通知按钮、系统回收）时的收尾。
+  ///
+  /// 与 stop() 的区别：核心实例可能已被原生侧删除，这里只做本地状态与
+  /// 轮询的清理，不再调一次 deleteInstance。
+  void _onVpnStoppedExternally() {
+    if (_running == null && !_vpnRunning) return;
+    _monitor.stop();
+    _running = null;
+    _startedAt = null;
+    _vpnRunning = false;
+    _busy = false;
+    _peers = const [];
+    _traffic = TrafficSample.zero;
+    _node = NodeInfo.empty;
+    _lastNotifPush = null;
+    _store?.setLastRunningId(null);
+    notifyListeners();
+  }
+
+  /// 把可用配置渲染成 TOML 存进 prefs，供磁贴冷启动使用。
+  ///
+  /// 优先级（与磁贴侧一致）：
+  ///   1. 上次成功启动过的网络（last_running_id）
+  ///   2. 排列在第一位的配置
+  ///   3. 都没有 → 不写，磁贴只能打开应用
+  ///
+  /// 每次配置增删改或重排都要重发：否则磁贴读到的是旧 TOML，
+  /// 用已经改掉的参数去启动。
+  Future<void> _publishLaunchConfig() async {
+    final store = _store;
+    if (store == null) return;
+
+    final id = store.lastRunningId;
+    final config = _configs.where((c) => c.instanceId == id).firstOrNull ??
+        (_configs.isEmpty ? null : _configs.first);
+    if (config == null) return;
+
+    final name = config.instanceName.isNotEmpty
+        ? config.instanceName
+        : config.networkName;
+    try {
+      final toml = generateToml(config);
+      await store.setLaunchConfig(name, toml);
+    } catch (_) {
+      // 配置不完整时生成会失败；不写就好，磁贴会走打开应用的路径
+    }
   }
 
   /// 上次推送通知的时间。轮询是 1 Hz，通知没必要跟着刷新那么勤。
@@ -154,6 +216,7 @@ class CoreController extends ChangeNotifier {
     _peerSub?.cancel();
     _trafficSub?.cancel();
     _nodeSub?.cancel();
+    _eventSub?.cancel();
     _monitor.dispose();
     super.dispose();
   }
@@ -264,6 +327,7 @@ class CoreController extends ChangeNotifier {
   Future<void> addConfig(NetworkConfig config) async {
     _configs = [..._configs, config];
     await _store?.save(_configs);
+    await _publishLaunchConfig();
     notifyListeners();
   }
 
@@ -276,6 +340,7 @@ class CoreController extends ChangeNotifier {
       _running = config;
     }
     await _store?.save(_configs);
+    await _publishLaunchConfig();
     notifyListeners();
   }
 
@@ -286,6 +351,7 @@ class CoreController extends ChangeNotifier {
     }
     _configs = _configs.where((c) => c.instanceId != config.instanceId).toList();
     await _store?.save(_configs);
+    await _publishLaunchConfig();
     notifyListeners();
   }
 
@@ -293,6 +359,8 @@ class CoreController extends ChangeNotifier {
   Future<void> applyOrder(List<NetworkConfig> ordered) async {
     _configs = [...ordered];
     await _store?.save(_configs);
+    // 排序会改变"第一份配置"是谁，磁贴的兜底候选要跟着变
+    await _publishLaunchConfig();
     notifyListeners();
   }
 

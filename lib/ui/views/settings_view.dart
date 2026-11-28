@@ -148,7 +148,7 @@ class SettingsView extends StatelessWidget {
             _ChevronRow(
               glyph: AppGlyphs.dns,
               title: context.l10n.magicDns,
-              subtitle: '静态记录 0 条',
+              subtitle: context.l10n.staticRecords(0),
               onTap: () {},
             ),
           ],

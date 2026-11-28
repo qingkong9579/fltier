@@ -335,6 +335,10 @@ class EasyTierVpnService : VpnService() {
         vpnInterface = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         Log.i(TAG, "VPN cleaned up")
+        // 通知 Flutter：隧道已停，让它收掉轮询。
+        // 磁贴停止时没有界面参与，若不通知，UI 会一直轮询一个已死的实例，
+        // 表现为"对端等页面卡住"。
+        MainActivity.Notify.stopped()
     }
 
     override fun onDestroy() {

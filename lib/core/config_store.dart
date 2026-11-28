@@ -55,6 +55,15 @@ class ConfigStore {
   /// 上次运行中的网络 ID：应用重启后据此恢复。
   String? get lastRunningId => _prefs.getString('last_running_id');
 
+  /// 供磁贴冷启动用的候选配置。
+  ///
+  /// 与 last_running_* 分开：那两个只在成功启动后才有值，而磁贴需要在
+  /// "从未启动过"时也能起核心，否则点磁贴只会打开应用。
+  Future<void> setLaunchConfig(String name, String toml) async {
+    await _prefs.setString('launch_name', name);
+    await _prefs.setString('launch_toml', toml);
+  }
+
   /// 记录"上次运行的网络"。
   ///
   /// 除了 id 和名字，还存一份**渲染好的 TOML**：磁贴（原生侧）在进程已死

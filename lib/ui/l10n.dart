@@ -290,6 +290,14 @@ class AppStrings {
       );
   String get maskedDots => '••••••';
 
+  // ---- 补漏 ----
+  String staticRecords(int n) => _t('静态记录 $n 条', '$n static records');
+  String clientN(int n) => _t('客户端 $n', 'Client $n');
+  String get glassUnsupportedShort => _t(
+        '当前渲染环境不支持液态玻璃：该效果需要 GPU 着色器，软件渲染下会失败。真机上可正常使用。',
+        'Liquid glass is unavailable: it needs GPU shaders and fails under software rendering. It works on a real device.',
+      );
+
   // ---- 带参数的组合文案 ----
   String totalOf(String v) => _t('总计 $v', 'Total $v');
   String peersDirect(int n) => _t('$n 直连', '$n direct');
