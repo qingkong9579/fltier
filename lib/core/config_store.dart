@@ -59,7 +59,8 @@ class ConfigStore {
   ///
   /// 与 last_running_* 分开：那两个只在成功启动后才有值，而磁贴需要在
   /// "从未启动过"时也能起核心，否则点磁贴只会打开应用。
-  Future<void> setLaunchConfig(String name, String toml) async {
+  Future<void> setLaunchConfig(String id, String name, String toml) async {
+    await _prefs.setString('launch_id', id);
     await _prefs.setString('launch_name', name);
     await _prefs.setString('launch_toml', toml);
   }

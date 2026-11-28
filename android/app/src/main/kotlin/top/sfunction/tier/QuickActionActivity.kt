@@ -91,6 +91,8 @@ class QuickActionActivity : Activity() {
         } else {
             startService(vpn)
         }
+        // 登记运行态，否则打开应用会看到"未启动"
+        TileState.markStarted(this)
         EasyTierTileService.requestStateUpdate(this)
     }
 

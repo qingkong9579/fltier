@@ -32,6 +32,7 @@ object TileState {
     // 从未启动过时，用 Flutter 预先渲染好的候选配置
     private const val KEY_LAUNCH_NAME = "flutter.launch_name"
     private const val KEY_LAUNCH_TOML = "flutter.launch_toml"
+    private const val KEY_LAUNCH_ID = "flutter.launch_id"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -79,6 +80,30 @@ object TileState {
      * 这是磁贴与 Flutter 的 stop 共同收尾的地方。之前磁贴只 stopSelf，
      * 核心实例留着，下次再点就叠加出第二个实例。
      */
+    /**
+     * 磁贴启动成功后登记运行状态。
+     *
+     * Flutter 的 CoreController 靠 last_running_id 判断"当前在跑哪个网络"，
+     * 而这个键原先只有应用内 start() 才写。磁贴自己起核心时不写，
+     * 于是打开应用看到的是"未启动"——核心在跑、通知也亮着，界面却说不通。
+     *
+     * id 取自 Flutter 预先存下的候选配置，与 runningName/Toml 同源。
+     */
+    fun markStarted(context: Context) {
+        val editor = prefs(context).edit()
+        val id = prefs(context).getString(KEY_LAUNCH_ID, null)
+        if (id != null) editor.putString(KEY_ID, id)
+        // 已运行即"上次运行"，把候选提升为正式记录
+        prefs(context).getString(KEY_LAUNCH_NAME, null)?.let {
+            editor.putString(KEY_NAME, it)
+        }
+        prefs(context).getString(KEY_LAUNCH_TOML, null)?.let {
+            editor.putString(KEY_TOML, it)
+        }
+        editor.apply()
+        Log.i(TAG, "marked started")
+    }
+
     fun markStopped(context: Context) {
         val name = runningName(context)
         if (name != null) {

@@ -153,7 +153,7 @@ class CoreController extends ChangeNotifier {
         : config.networkName;
     try {
       final toml = generateToml(config);
-      await store.setLaunchConfig(name, toml);
+      await store.setLaunchConfig(config.instanceId, name, toml);
     } catch (_) {
       // 配置不完整时生成会失败；不写就好，磁贴会走打开应用的路径
     }
