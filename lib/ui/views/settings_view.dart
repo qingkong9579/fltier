@@ -116,13 +116,38 @@ class SettingsView extends StatelessWidget {
               ),
             ),
             _Divider(),
-            // 液态玻璃：三级模式，作为外观下的二级菜单。
-            // 副标题直接显示当前档位，不点进去也知道现在是什么。
-            _ChevronRow(
-              glyph: AppGlyphs.liquidGlass,
-              title: context.l10n.liquidGlass,
-              subtitle: (s?.liquidGlass ?? LiquidGlassSetting.initial).label,
-              onTap: onOpenTheme,
+            // 液态玻璃：内联三段，与语言一致，不再单开二级页面。
+            // 只有三档，跳一层页面反而多一次点击。
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.liquidGlass,
+                        size: 20,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(context.l10n.liquidGlass, style: AppTextStyle.body.of(context)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedControl<LiquidGlassSetting>(
+                    segments: [
+                      (LiquidGlassSetting.none, context.l10n.glassNone),
+                      (LiquidGlassSetting.standard, context.l10n.glassStandard),
+                      (LiquidGlassSetting.ultra, context.l10n.glassUltra),
+                    ],
+                    value: s?.liquidGlass ?? LiquidGlassSetting.initial,
+                    onChanged: (v) => s?.setLiquidGlass(v),
+                    stretches: true,
+                    size: TonalButtonSize.section,
+                  ),
+                ],
+              ),
             ),
             _Divider(),
             _SwitchRow(
