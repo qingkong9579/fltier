@@ -82,10 +82,71 @@ class CoreController extends ChangeNotifier {
     _nodeSub = _monitor.node.listen((n) {
       _node = n;
       notifyListeners();
+      // 在这里推：peers/node/traffic 三个流各自独立到达，
+      // 挂在 traffic 上会读到尚未更新的 _peers，导致通知里的
+      // 直连数与界面显示不一致。node 是三者中最后完成的一环，
+      // 此时 peers 与 traffic 都已是同一轮的数据。
+      _pushNotificationStats();
     });
 
     await refreshVpnState();
+    // 磁贴可能在 Flutter 未运行时就把网络起来了：此时 _running 还是 null，
+    // 界面会显示"未连接"而实际在跑，且 stop() 因 _running == null 直接返回，
+    // 用户点停止没有任何反应。这里按 prefs 里记录的运行态把它接续回来。
+    await _recoverRunningState();
     notifyListeners();
+  }
+
+  /// 上次推送通知的时间。轮询是 1 Hz，通知没必要跟着刷新那么勤。
+  DateTime? _lastNotifPush;
+
+  /// 把状态推给前台服务刷新系统通知。
+  ///
+  /// 节流到 2 秒：Android 对通知更新有频率限制，1 Hz 既无必要也更容易被丢掉。
+  void _pushNotificationStats() {
+    if (!_vpnRunning) return;
+    final now = DateTime.now();
+    final last = _lastNotifPush;
+    if (last != null && now.difference(last).inMilliseconds < 2000) return;
+    _lastNotifPush = now;
+
+    final direct = _peers.where((p) => !p.route.isRelay).length;
+    _client
+        .pushStats(
+          ip: _node.virtualIpv4,
+          peers: _peers.length,
+          direct: direct,
+          upBps: _traffic.txRate,
+          downBps: _traffic.rxRate,
+          uptimeSec: uptime?.inSeconds ?? 0,
+        )
+        .catchError((_) => const CoreResult(ok: false));
+  }
+
+  /// 从持久化的运行态恢复 `_running`。
+  ///
+  /// 只有能对上实际存在的配置、且 VPN 确实在跑时才恢复；否则清掉陈旧记录，
+  /// 避免把"上次崩溃留下的痕迹"当成正在运行。
+  Future<void> _recoverRunningState() async {
+    final id = _store?.lastRunningId;
+    if (id == null) return;
+
+    final config = _configs.where((c) => c.instanceId == id).firstOrNull;
+    if (config == null) {
+      await _store?.setLastRunningId(null);
+      return;
+    }
+
+    // VPN 没在跑说明磁贴/服务已停，只是记录没清干净
+    if (!_vpnRunning) {
+      await _store?.setLastRunningId(null);
+      return;
+    }
+
+    _running = config;
+    // 启动时间没有持久化，用进程启动时刻近似，至少时长会正常走
+    _startedAt = DateTime.now();
+    _monitor.start();
   }
 
   @override
@@ -184,6 +245,7 @@ class CoreController extends ChangeNotifier {
     _peers = const [];
     _traffic = TrafficSample.zero;
     _node = NodeInfo.empty;
+    _lastNotifPush = null;
     await _store?.setLastRunningId(null);
     notifyListeners();
   }

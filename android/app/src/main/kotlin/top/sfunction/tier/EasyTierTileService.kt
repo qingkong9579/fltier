@@ -14,26 +14,23 @@ import android.service.quicksettings.TileService
 import android.util.Log
 
 /**
- * 快捷设置磁贴，从原 Compose 版迁移。
+ * 快捷设置磁贴。
  *
- * 关键设计（对齐上游 easytier #2511 与 TauriVpnService 的实践）：
- * `onClick` 返回后 TileService 可能**立即被回收**，所以这里不能依赖协程或
- * 延时任务。做法是先把意图同步落盘，再按当前进程能力分派：
+ * 运行状态以 [TileState]（prefs 里的 last_running_*）为准，不再用
+ * "VpnService 是否存活"代替。两条进入路径：
  *
- * - 进程活着且 VPN 在跑 → 直接停
- * - 进程活着、未在跑 → 直接把上次的配置交给 VpnService
- * - 没有配置 → 拉起主界面并带上"去新建"标记
- * - 未授权 VPN → 拉起主界面走授权流程
+ * - 进程活着且网络在跑 → 停止：**同时**清核心实例与 prefs
+ * - 进程死了（冷启动） → 自己起核心，再交 fd 给 VpnService，
+ *   并保持 prefs 一致，使 Flutter 打开时看到的就是真实状态
  *
- * 配置与"上次运行"信息由 Flutter 侧维护，这里通过 SharedPreferences 读取
- * （Flutter 的 shared_preferences 插件默认写同名 prefs 文件，故键名要对齐）。
+ * 之前这里有两个缺陷，对应"磁贴状态与实际不符"和"磁贴开启后打开
+ * APP 状态错乱"：停止时只 stopSelf 不清理核心；冷启动时自己起核心
+ * 却不更新 prefs，Flutter 的 `_running` 仍是 null。
  */
 class EasyTierTileService : TileService() {
 
     companion object {
         private const val TAG = "EasyTierTileService"
-        private const val PREFS = "FlutterSharedPreferences"
-        private const val KEY_LAST_RUNNING = "flutter.last_running_id"
 
         const val EXTRA_NAVIGATE_TO = "navigate_to"
         const val NAVIGATE_CREATE_NETWORK = "create_network"
@@ -92,10 +89,10 @@ class EasyTierTileService : TileService() {
             }
             return
         }
-        val running = EasyTierVpnService.isServiceRunning
+        val running = TileState.isRunning(this)
         tile.state = if (running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle = if (running) {
-            instanceNameFromPrefs()
+            TileState.runningName(this).orEmpty()
         } else {
             getString(R.string.tile_inactive)
         }
@@ -103,39 +100,44 @@ class EasyTierTileService : TileService() {
     }
 
     private fun handleClick() {
-        // 运行状态以 VpnService 的静态标志为准：进程死亡即核心死亡，即视为停止
-        val running = EasyTierVpnService.isServiceRunning
+        val running = TileState.isRunning(this)
         Log.i(TAG, "tile click, running=$running")
 
         if (running) {
-            startService(
-                Intent(this, EasyTierVpnService::class.java).putExtra("stop_vpn", true),
-            )
-            // 核心实例的清理由主界面的 CoreController 完成；磁贴只负责停 VPN
-            requestStateUpdate(this)
+            stopVpn()
             return
         }
 
-        val name = instanceNameFromPrefs()
-        if (name == null) {
+        if (!TileState.hasConfig(this)) {
             Log.i(TAG, "no saved config, opening app to create one")
             openApp(navigateToCreate = true)
             return
         }
 
         if (VpnService.prepare(applicationContext) != null) {
-            // 未授权：拉起主界面走授权，授权后用户再点一次磁贴即可
+            // 未授权：拉起主界面走授权，授权后用户再点一次磁贴
             Log.i(TAG, "VPN permission missing, opening app")
             openApp()
             return
         }
 
-        // 有配置且已授权。冷启动场景下进程是死的，核心还没起，
-        // 必须先 runNetwork 再由 VpnService 交出 fd —— 顺序反过来
-        // setTunFd 会找不到实例而静默失败（上一版就是这个缺陷）。
-        val toml = tomlFromPrefs()
-        if (toml == null) {
-            Log.w(TAG, "no saved TOML, cannot start core from tile")
+        startVpn()
+    }
+
+    /** 停止：清核心实例、清 prefs、停服务。三者缺一都会留下错位状态。 */
+    private fun stopVpn() {
+        TileState.markStopped(this)
+        startService(
+            Intent(this, EasyTierVpnService::class.java).putExtra("stop_vpn", true),
+        )
+        requestStateUpdate(this)
+        Log.i(TAG, "stopped from tile")
+    }
+
+    private fun startVpn() {
+        val name = TileState.runningName(this)
+        val toml = TileState.runningToml(this)
+        if (name == null || toml == null) {
             openApp()
             return
         }
@@ -144,6 +146,9 @@ class EasyTierTileService : TileService() {
             openApp()
             return
         }
+
+        // 冷启动场景进程是死的，核心还没起：必须先 runNetwork 再交 fd，
+        // 顺序反了 setTunFd 会找不到实例而静默失败。
         val code = EasyTierJNI.runNetworkInstance(toml)
         if (code != 0) {
             Log.e(TAG, "runNetworkInstance failed: ${EasyTierJNI.getLastError()}")
@@ -152,10 +157,9 @@ class EasyTierTileService : TileService() {
         }
         Log.i(TAG, "core started from tile for $name")
 
-        val ipv4 = ipv4FromToml(toml)
         val intent = Intent(this, EasyTierVpnService::class.java).apply {
             putExtra("instance_name", name)
-            putExtra("ipv4_address", ipv4)
+            putExtra("ipv4_address", ipv4FromToml(toml))
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(intent)
@@ -165,28 +169,17 @@ class EasyTierTileService : TileService() {
         requestStateUpdate(this)
     }
 
-    /** 读 Flutter 侧渲染好的 TOML，供冷启动时自己拉起核心。 */
-    private fun tomlFromPrefs(): String? = getSharedPreferences(PREFS, MODE_PRIVATE)
-        .getString("flutter.last_running_toml", null)
-        ?.takeIf { it.isNotEmpty() }
-
     /**
-     * 从 TOML 里取虚拟 IPv4。
+     * 从 TOML 取虚拟 IPv4。
      *
-     * 不引第三方 TOML 解析器就为一个字段：这里只需要匹配 `ipv4 = "x/y"` 这一行，
-     * 匹配不到就回落到默认网段——DHCP 模式下本来就没有 ipv4 行，用默认值正确。
+     * `(?m)^ipv4` 会命中任意段里的同名字段，所以限定在 `[network_identity]`
+     * 之后取值；拿不到时回落到默认网段（DHCP 模式下本来就没有 ipv4 行）。
      */
     private fun ipv4FromToml(toml: String): String {
-        val m = Regex("""(?m)^\s*ipv4\s*=\s*"([^"]+)"""").find(toml)
+        val section = toml.indexOf("[network_identity]")
+        val body = if (section >= 0) toml.substring(section) else toml
+        val m = Regex("""(?m)^\s*ipv4\s*=\s*"([^"]+)"""").find(body)
         return m?.groupValues?.getOrNull(1) ?: "10.144.144.1/24"
-    }
-
-    /** 读 Flutter 侧记录的"上次运行网络名"。 */
-    private fun instanceNameFromPrefs(): String? {
-        // Flutter 的 shared_preferences 会加 flutter. 前缀
-        val name = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getString("flutter.last_running_name", null)
-        return name?.takeIf { it.isNotEmpty() }
     }
 
     private fun openApp(navigateToCreate: Boolean = false) {
