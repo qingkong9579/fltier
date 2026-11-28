@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 浅色主题下用深色文字，保证同样清晰 -->
+    <color name="notif_text_primary">#1A1A1A</color>
+    <color name="notif_text_secondary">#4A4A4A</color>
+</resources>

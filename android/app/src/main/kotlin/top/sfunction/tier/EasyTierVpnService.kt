@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
 import android.util.Log
+import android.widget.RemoteViews
 import kotlin.concurrent.thread
 
 /**
@@ -42,11 +43,27 @@ class EasyTierVpnService : VpnService() {
         @Volatile
         var isServiceRunning = false
             private set
+
+        /** 当前实例；桥通过它把统计推给正在显示的通知。 */
+        @Volatile
+        private var instance: EasyTierVpnService? = null
+
+        fun pushStats(
+            ip: String?,
+            peers: Int,
+            direct: Int,
+            upBps: Double,
+            downBps: Double,
+            uptimeSec: Long,
+        ) {
+            instance?.updateStats(ip, peers, direct, upBps, downBps, uptimeSec)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         Log.d(TAG, "VPN Service created")
+        instance = this
         isServiceRunning = true
     }
 
@@ -58,6 +75,9 @@ class EasyTierVpnService : VpnService() {
         val stopAction = intent?.getBooleanExtra("stop_vpn", false) ?: false
         if (stopAction) {
             Log.i(TAG, "Stop command received")
+            // 顺带清共享状态：磁贴可能只发了 stop_vpn，
+            // 若这里不清，下次磁贴仍会认为有网络在跑
+            TileState.markStopped(this)
             cleanup()
             stopSelf()
             return START_NOT_STICKY
@@ -116,6 +136,39 @@ class EasyTierVpnService : VpnService() {
             .notify(NOTIFICATION_ID, buildForegroundNotification(instance))
     }
 
+    /** 最近一次由 Flutter 推送的运行数据，用于渲染通知正文。 */
+    private data class Stats(
+        val ip: String = "",
+        val peers: Int = 0,
+        val direct: Int = 0,
+        val upBps: Double = 0.0,
+        val downBps: Double = 0.0,
+        val uptimeSec: Long = 0,
+    )
+
+    @Volatile
+    private var stats = Stats()
+
+    /**
+     * 由 Flutter 在每次轮询后调用。
+     *
+     * 通知内容取自 Flutter 已经解析好的数据，而不是原生侧自己再轮询一遍
+     * `collectNetworkInfos`：那份解析每 2 秒已经在做了，重复一遍纯属浪费。
+     */
+    fun updateStats(
+        ip: String?,
+        peers: Int,
+        direct: Int,
+        upBps: Double,
+        downBps: Double,
+        uptimeSec: Long,
+    ) {
+        stats = Stats(ip.orEmpty(), peers, direct, upBps, downBps, uptimeSec)
+        if (isRunning) {
+            updateForegroundNotification(instanceName.orEmpty())
+        }
+    }
+
     private fun buildForegroundNotification(instance: String): Notification {
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -123,13 +176,96 @@ class EasyTierVpnService : VpnService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+        // 断开按钮：不打开 APP 也能停
+        val stopIntent = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, EasyTierVpnService::class.java).putExtra("stop_vpn", true),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val s = stats
+        val name = if (instance.isNotEmpty()) instance else getString(R.string.app_name)
+
+        // 标题：网络名 + 连接状态 + 对端数（单行可读）
+        val peerPart = when {
+            s.peers == 0 -> getString(R.string.notification_peers_none)
+            s.direct > 0 && s.direct == s.peers ->
+                getString(R.string.notification_peers_direct, s.direct)
+            else -> getString(R.string.notification_peers_total, s.peers)
+        }
+        val title = "$name · $peerPart"
+
+        // 折叠态一行：IP + 速率
+        val collapsed = buildString {
+            if (s.ip.isNotEmpty()) append(s.ip).append("  ·  ")
+            append("↑ ").append(fmtRate(s.upBps))
+            append("  ↓ ").append(fmtRate(s.downBps))
+        }
+
         val builder = Notification.Builder(this, CHANNEL_ID)
         builder.setSmallIcon(R.mipmap.ic_launcher)
-        builder.setContentTitle(getString(R.string.app_name))
-        builder.setContentText(instance.ifEmpty { getString(R.string.vpn_running) })
+        builder.setContentTitle(title)
+        builder.setContentText(collapsed)
+        // 展开态用 RemoteViews：BigTextStyle 只有纯文本，
+        // 无法给键名加粗、也无法让键名与键值分栏对齐
+        builder.setCustomBigContentView(buildExpandedViews(title, s))
         builder.setContentIntent(contentIntent)
         builder.setOngoing(true)
+        builder.setOnlyAlertOnce(true)
+        builder.addAction(
+            Notification.Action.Builder(
+                null,
+                getString(R.string.notification_disconnect),
+                stopIntent,
+            ).build(),
+        )
         return builder.build()
+    }
+
+    /** 展开后的详情：键名加粗、键值常规，四行对齐。 */
+    private fun buildExpandedViews(title: String, s: Stats): RemoteViews {
+        val views = RemoteViews(packageName, R.layout.notification_expanded)
+
+        // 自定义展开视图会整个替换系统标题，所以标题要在布局里自己画一遍
+        views.setTextViewText(R.id.title, title)
+        views.setTextViewText(R.id.value_ip, s.ip.ifEmpty { "—" })
+
+        val peersText = when {
+            s.peers == 0 -> "0"
+            s.direct == s.peers -> "${s.peers}（全部直连）"
+            s.direct == 0 -> "${s.peers}（全部中继）"
+            else -> "${s.peers}（直连 ${s.direct} · 中继 ${s.peers - s.direct}）"
+        }
+        views.setTextViewText(R.id.value_peers, peersText)
+
+        views.setTextViewText(
+            R.id.value_speed,
+            "↑ ${fmtRate(s.upBps)}  ·  ↓ ${fmtRate(s.downBps)}",
+        )
+        views.setTextViewText(
+            R.id.value_uptime,
+            if (s.uptimeSec > 0) fmtUptime(s.uptimeSec) else "—",
+        )
+        return views
+    }
+
+    private fun fmtRate(bps: Double): String = when {
+        bps >= 1024 * 1024 -> String.format("%.1f MB/s", bps / 1024 / 1024)
+        bps >= 1024 -> String.format("%.0f KB/s", bps / 1024)
+        else -> String.format("%.0f B/s", bps)
+    }
+
+    private fun fmtUptime(sec: Long): String {
+        val h = sec / 3600
+        val m = (sec % 3600) / 60
+        val s = sec % 60
+        return if (h > 0) {
+            String.format("%d:%02d:%02d", h, m, s)
+        } else {
+            String.format("%02d:%02d", m, s)
+        }
     }
 
     private fun setupVpnInterface(ipv4Address: String, proxyCidrs: List<String>) {
@@ -205,5 +341,6 @@ class EasyTierVpnService : VpnService() {
         super.onDestroy()
         cleanup()
         isServiceRunning = false
+        if (instance === this) instance = null
     }
 }

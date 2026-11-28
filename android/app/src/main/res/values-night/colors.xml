@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  通知详情的文字颜色。通知面板在深色主题下是深底，
+  硬编码一个颜色总会在另一种主题下失效，所以分资源目录给两套。
+-->
+<resources>
+    <color name="notif_text_primary">#FFFFFF</color>
+    <color name="notif_text_secondary">#D0D0D0</color>
+</resources>

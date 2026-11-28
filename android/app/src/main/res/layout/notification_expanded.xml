@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  通知展开后的详情布局。
+
+  BigTextStyle 只能放纯文本，无法给键名加粗、也无法分栏；
+  这里用 RemoteViews 自己排。
+
+  文字颜色一律用系统通知色（?android:attr/textColorPrimary 等），
+  不硬编码：通知面板深浅色由系统决定，写死黑色在深色主题下会看不见。
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="2dp">
+
+    <!-- 标题：网络名 + 连接状态 + 对端数。
+         自定义展开视图会整体替换系统标题，必须自己放一份。 -->
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingBottom="6dp"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:textColor="@color/notif_text_primary" />
+
+    <!-- 虚拟 IP -->
+    <LinearLayout
+        android:id="@+id/row_ip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/label_ip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="72dp"
+            android:text="@string/notif_label_ip"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/notif_text_primary" />
+
+        <TextView
+            android:id="@+id/value_ip"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="13sp"
+            android:textColor="@color/notif_text_secondary" />
+    </LinearLayout>
+
+    <!-- 对端 -->
+    <LinearLayout
+        android:id="@+id/row_peers"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/label_peers"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="72dp"
+            android:text="@string/notif_label_peers"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/notif_text_primary" />
+
+        <TextView
+            android:id="@+id/value_peers"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="13sp"
+            android:textColor="@color/notif_text_secondary" />
+    </LinearLayout>
+
+    <!-- 速率 -->
+    <LinearLayout
+        android:id="@+id/row_speed"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/label_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="72dp"
+            android:text="@string/notif_label_speed"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/notif_text_primary" />
+
+        <TextView
+            android:id="@+id/value_speed"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="13sp"
+            android:textColor="@color/notif_text_secondary" />
+    </LinearLayout>
+
+    <!-- 运行时长 -->
+    <LinearLayout
+        android:id="@+id/row_uptime"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp">
+
+        <TextView
+            android:id="@+id/label_uptime"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="72dp"
+            android:text="@string/notif_label_uptime"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="@color/notif_text_primary" />
+
+        <TextView
+            android:id="@+id/value_uptime"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:textSize="13sp"
+            android:textColor="@color/notif_text_secondary" />
+    </LinearLayout>
+</LinearLayout>

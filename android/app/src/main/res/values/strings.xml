@@ -7,4 +7,15 @@
     <string name="tile_label">FlTier</string>
     <string name="tile_inactive">未连接</string>
     <string name="tile_no_config">未配置网络</string>
+
+    <!-- 通知 -->
+    <string name="notification_disconnect">断开</string>
+    <string name="notification_peers_none">已连接 · 等待对端</string>
+    <string name="notification_peers_direct">已连接 · %1$d 个直连对端</string>
+    <string name="notification_peers_total">已连接 · %1$d 个对端</string>
+    <!-- 通知展开详情的键名 -->
+    <string name="notif_label_ip">虚拟 IP</string>
+    <string name="notif_label_peers">对端</string>
+    <string name="notif_label_speed">速率</string>
+    <string name="notif_label_uptime">时长</string>
 </resources>

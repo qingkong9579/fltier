@@ -56,6 +56,26 @@ class CoreClient {
 
   Future<CoreResult> listInstances() => _invoke('listInstances');
 
+  /// 把当前统计推给前台服务，用于刷新系统通知。
+  ///
+  /// 复用 Flutter 已解析好的数据，避免原生侧再轮询一遍 collectNetworkInfos。
+  Future<CoreResult> pushStats({
+    required String ip,
+    required int peers,
+    required int direct,
+    required double upBps,
+    required double downBps,
+    required int uptimeSec,
+  }) =>
+      _invoke('pushStats', {
+        'ip': ip,
+        'peers': peers,
+        'direct': direct,
+        'upBps': upBps,
+        'downBps': downBps,
+        'uptimeSec': uptimeSec,
+      });
+
   Future<CoreResult> callJsonRpc(
     String serviceName,
     String methodName,

@@ -30,6 +30,21 @@ class EasyTierBridge(private val activity: MainActivity) {
         result: MethodChannel.Result,
         emit: (String) -> Unit,
     ) {
+        // 通知统计不碰核心，放行到 native 检查之前：
+        // 服务在跑但 native 尚未就绪时也该能刷新通知
+        if (call.method == "pushStats") {
+            EasyTierVpnService.pushStats(
+                ip = call.argument<String>("ip"),
+                peers = call.argument<Int>("peers") ?: 0,
+                direct = call.argument<Int>("direct") ?: 0,
+                upBps = call.argument<Double>("upBps") ?: 0.0,
+                downBps = call.argument<Double>("downBps") ?: 0.0,
+                uptimeSec = (call.argument<Number>("uptimeSec") ?: 0).toLong(),
+            )
+            result.success(mapOf("ok" to true))
+            return
+        }
+
         if (!EasyTierJNI.isNativeLoaded) {
             result.success(mapOf("ok" to false, "error" to "native library not loaded"))
             return
