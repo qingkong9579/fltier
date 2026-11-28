@@ -2,124 +2,70 @@ package top.sfunction.tier
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.easytier.jni.EasyTierJNI
 import android.util.Log
 
 /**
- * 磁贴与 Flutter 之间的共享状态。
+ * 磁贴与 Flutter 之间的待办动作。
  *
- * 之前两边的运行状态各自维护：磁贴看 `EasyTierVpnService.isServiceRunning`
- * （那只反映 Android 服务是否存活），Flutter 看自己的 `_running` 字段。
- * 于是出现两个必然的错位：
+ * 磁贴**不再自己启停任何东西**。`onClick` 只做一件事：把想做的动作
+ * 同步写进 prefs，然后让应用去执行。理由和官方客户端
+ * （tauri-plugin-vpnservice）一致：
  *
- *   1. 磁贴停止时只停 VpnService，核心实例与 prefs 都还在，
- *      磁贴显示已停、实际核心仍在跑。
- *   2. 磁贴冷启动时自己 `runNetworkInstance`，Flutter 的 `_running`
- *      仍为 null，打开 APP 后状态错乱、也停不掉。
+ *   - `onClick` 返回后 TileService 可能被立即回收，而启动一个网络要
+ *     加载 JNI、等 DHCP、建 TUN，远不是这点时间能做完的。
+ *   - 更关键的是**启动逻辑只有一份**。之前磁贴自己调 runNetworkInstance，
+ *     于是磁贴走一套、应用走另一套：DHCP 等待、残留实例清理、状态登记
+ *     都要写两遍，漏一处就出现"通知亮了但应用显示未启动"。
  *
- * 现在把"哪个网络在跑"收敛到一处：prefs 里的 `last_running_*`。
- * 磁贴的启停都走这里，并在停止时**同时**清理核心实例，
- * 使任何一方的操作都留下一致的状态。
+ * 现在磁贴只留一个动作标记，由 Flutter 的 CoreController 消费，
+ * 走和用户点界面按钮完全相同的路径。
  */
 object TileState {
     private const val TAG = "TileState"
     private const val PREFS = "FlutterSharedPreferences"
 
-    // shared_preferences 插件给键加 flutter. 前缀
-    private const val KEY_ID = "flutter.last_running_id"
-    private const val KEY_NAME = "flutter.last_running_name"
-    private const val KEY_TOML = "flutter.last_running_toml"
-    // 从未启动过时，用 Flutter 预先渲染好的候选配置
-    private const val KEY_LAUNCH_NAME = "flutter.launch_name"
-    private const val KEY_LAUNCH_TOML = "flutter.launch_toml"
-    private const val KEY_LAUNCH_ID = "flutter.launch_id"
+    /** 待执行动作：start / stop。取走后即清空。 */
+    private const val KEY_PENDING_ACTION = "flutter.tile_pending_action"
+
+    /** 正在运行的网络名，供磁贴显示副标题。由 Flutter 维护。 */
+    private const val KEY_RUNNING_NAME = "flutter.last_running_name"
+
+    const val ACTION_START = "start"
+    const val ACTION_STOP = "stop"
 
     fun prefs(context: Context): SharedPreferences =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** 上次运行的网络名；为空表示没有可恢复的配置。 */
     fun runningName(context: Context): String? =
-        prefs(context).getString(KEY_NAME, null)?.takeIf { it.isNotEmpty() }
-
-    fun runningToml(context: Context): String? =
-        prefs(context).getString(KEY_TOML, null)?.takeIf { it.isNotEmpty() }
+        prefs(context).getString(KEY_RUNNING_NAME, null)?.takeIf { it.isNotEmpty() }
 
     /**
-     * 可启动的配置。
+     * 记录待办动作。
      *
-     * 优先级由 Flutter 侧在写入时决定（上次成功启动的 > 排列第一的），
-     * 这里只按 running_* 优先、launch_* 兜底的顺序读：running_* 是
-     * 真正的"正在运行"记录，比预渲染的候选更新鲜。
+     * 用 `commit()` 而不是 `apply()`：`onClick` 返回后本 Service 可能
+     * 立刻被回收，异步落盘会丢。
      */
-    fun launchName(context: Context): String? =
-        runningName(context)
-            ?: prefs(context).getString(KEY_LAUNCH_NAME, null)?.takeIf { it.isNotEmpty() }
-
-    fun launchToml(context: Context): String? =
-        runningToml(context)
-            ?: prefs(context).getString(KEY_LAUNCH_TOML, null)?.takeIf { it.isNotEmpty() }
-
-    fun hasLaunchConfig(context: Context): Boolean =
-        launchName(context) != null && launchToml(context) != null
-
-    fun hasConfig(context: Context): Boolean = hasLaunchConfig(context)
-
-    /**
-     * 是否真的在运行。
-     *
-     * 要求 VpnService 存活**且** prefs 里仍有运行中的网络：
-     * 只判服务存活会把"核心已崩但服务还在"当成运行中，
-     * 这正是磁贴显示与实际不符的来源之一。
-     */
-    fun isRunning(context: Context): Boolean =
-        EasyTierVpnService.isServiceRunning && runningName(context) != null
-
-    /**
-     * 停止：清理核心实例 + 清 prefs。
-     *
-     * 这是磁贴与 Flutter 的 stop 共同收尾的地方。之前磁贴只 stopSelf，
-     * 核心实例留着，下次再点就叠加出第二个实例。
-     */
-    /**
-     * 磁贴启动成功后登记运行状态。
-     *
-     * Flutter 的 CoreController 靠 last_running_id 判断"当前在跑哪个网络"，
-     * 而这个键原先只有应用内 start() 才写。磁贴自己起核心时不写，
-     * 于是打开应用看到的是"未启动"——核心在跑、通知也亮着，界面却说不通。
-     *
-     * id 取自 Flutter 预先存下的候选配置，与 runningName/Toml 同源。
-     */
-    fun markStarted(context: Context) {
-        val editor = prefs(context).edit()
-        val id = prefs(context).getString(KEY_LAUNCH_ID, null)
-        if (id != null) editor.putString(KEY_ID, id)
-        // 已运行即"上次运行"，把候选提升为正式记录
-        prefs(context).getString(KEY_LAUNCH_NAME, null)?.let {
-            editor.putString(KEY_NAME, it)
-        }
-        prefs(context).getString(KEY_LAUNCH_TOML, null)?.let {
-            editor.putString(KEY_TOML, it)
-        }
-        editor.apply()
-        Log.i(TAG, "marked started")
+    fun setPendingAction(context: Context, action: String) {
+        prefs(context).edit().putString(KEY_PENDING_ACTION, action).commit()
+        Log.i(TAG, "pending action -> $action")
     }
 
-    fun markStopped(context: Context) {
-        val name = runningName(context)
-        if (name != null) {
-            try {
-                EasyTierJNI.deleteNetworkInstance(name)
-                Log.i(TAG, "deleted core instance: $name")
-            } catch (e: Exception) {
-                // 实例可能已不存在，不是错误
-                Log.w(TAG, "deleteNetworkInstance failed: ${e.message}")
-            }
+    /** 读取并清除。应用启动后调用一次。 */
+    fun consumePendingAction(context: Context): String? {
+        val prefs = prefs(context)
+        val action = prefs.getString(KEY_PENDING_ACTION, null)
+        if (action != null) {
+            prefs.edit().remove(KEY_PENDING_ACTION).commit()
+            Log.i(TAG, "consumed pending action: $action")
         }
-        val editor = prefs(context).edit()
-        editor.remove(KEY_ID)
-        editor.remove(KEY_NAME)
-        editor.remove(KEY_TOML)
-        editor.apply()
-        Log.i(TAG, "cleared running state")
+        return action
     }
+
+    /**
+     * 是否在运行。
+     *
+     * 以 VpnService 存活为准：核心是进程内的 JNI 对象，服务在则核心在。
+     * 不再额外核对 prefs —— 那正是过去状态对不上的来源之一。
+     */
+    fun isRunning(context: Context): Boolean = EasyTierVpnService.isServiceRunning
 }

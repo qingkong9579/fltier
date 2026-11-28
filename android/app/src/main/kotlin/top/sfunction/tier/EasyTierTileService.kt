@@ -1,7 +1,7 @@
 package top.sfunction.tier
 
-
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -14,29 +14,26 @@ import android.util.Log
 /**
  * 快捷设置磁贴。
  *
- * 运行状态以 [TileState]（prefs 里的 last_running_*）为准，不再用
- * "VpnService 是否存活"代替。两条进入路径：
+ * 按官方客户端的「遥控器」模式实现：磁贴不启停任何东西，只把用户的
+ * 意图写成一条待办动作，然后交给应用执行。
  *
- * - 进程活着且网络在跑 → 停止：**同时**清核心实例与 prefs
- * - 进程死了（冷启动） → 自己起核心，再交 fd 给 VpnService，
- *   并保持 prefs 一致，使 Flutter 打开时看到的就是真实状态
+ * 为什么不让磁贴自己启动核心：`onClick` 返回后本 Service 可能被立即
+ * 回收，而启动一个网络要加载 JNI、等 DHCP 分配、建立 TUN，这点时间
+ * 根本做不完。更要紧的是启动逻辑会变成两份 —— 磁贴一份、应用一份，
+ * 于是 DHCP 等待、残留实例清理、状态登记都得写两遍，漏一处就出现
+ * 「通知亮了但应用显示未启动」。
  *
- * 之前这里有两个缺陷，对应"磁贴状态与实际不符"和"磁贴开启后打开
- * APP 状态错乱"：停止时只 stopSelf 不清理核心；冷启动时自己起核心
- * 却不更新 prefs，Flutter 的 `_running` 仍是 null。
+ * 现在只有一条路径：磁贴写动作 → 应用消费 → 走和界面按钮完全相同的
+ * CoreController.start()/stop()。
  */
 class EasyTierTileService : TileService() {
 
     companion object {
         private const val TAG = "EasyTierTileService"
 
-        const val EXTRA_NAVIGATE_TO = "navigate_to"
-        const val NAVIGATE_CREATE_NETWORK = "create_network"
-
         @Volatile
         private var activeInstance: EasyTierTileService? = null
 
-        /** 状态变化时刷新磁贴：已绑定则直接刷新，否则请求系统重新 bind。 */
         fun requestStateUpdate(context: Context) {
             val instance = activeInstance
             if (instance != null) {
@@ -44,7 +41,7 @@ class EasyTierTileService : TileService() {
             } else {
                 requestListeningState(
                     context,
-                    android.content.ComponentName(context, EasyTierTileService::class.java),
+                    ComponentName(context, EasyTierTileService::class.java),
                 )
             }
         }
@@ -97,52 +94,28 @@ class EasyTierTileService : TileService() {
         tile.updateTile()
     }
 
-    /**
-     * 磁贴只负责把动作交给 [QuickActionActivity] 执行。
-     *
-     * 不在这里直接启停：`onClick` 返回后 TileService 可能立刻被回收，
-     * 而启动核心要加载 JNI、要起前台服务，很容易半途被打断
-     * （实测点击无反应）。Activity 有正常的生命周期，能把流程走完。
-     *
-     * `startActivityAndCollapse` 同时负责收起通知面板——这也是必须的，
-     * 否则用户点完磁贴，面板还开着。
-     */
     private fun handleClick() {
-        val intent = Intent(this, QuickActionActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(QuickActionActivity.EXTRA_ACTION, QuickActionActivity.ACTION_TOGGLE)
+        val running = TileState.isRunning(this)
+        val action = if (running) TileState.ACTION_STOP else TileState.ACTION_START
+        Log.i(TAG, "click, running=$running -> $action")
+
+        // 先把意图落盘：onClick 返回后本 Service 可能马上被回收
+        TileState.setPendingAction(this, action)
+
+        // 立即给视觉反馈，不要等应用真的执行完
+        qsTile?.apply {
+            state = if (running) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
+            updateTile()
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pending = PendingIntent.getActivity(
-                this,
-                2,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            startActivityAndCollapse(pending)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
-        }
+
+        // 交给应用执行。应用若在后台/未运行，拉起来由它消费这条动作，
+        // 走的是和用户点界面按钮完全相同的启动路径。
+        openApp()
     }
 
-    /**
-     * 从 TOML 取虚拟 IPv4。
-     *
-     * `(?m)^ipv4` 会命中任意段里的同名字段，所以限定在 `[network_identity]`
-     * 之后取值；拿不到时回落到默认网段（DHCP 模式下本来就没有 ipv4 行）。
-     */
-    private fun ipv4FromToml(toml: String): String {
-        val section = toml.indexOf("[network_identity]")
-        val body = if (section >= 0) toml.substring(section) else toml
-        val m = Regex("""(?m)^\s*ipv4\s*=\s*"([^"]+)"""").find(body)
-        return m?.groupValues?.getOrNull(1) ?: "10.144.144.1/24"
-    }
-
-    private fun openApp(navigateToCreate: Boolean = false) {
+    private fun openApp() {
         val intent = packageManager.getLaunchIntentForPackage(packageName)?.apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            if (navigateToCreate) putExtra(EXTRA_NAVIGATE_TO, NAVIGATE_CREATE_NETWORK)
         } ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pendingIntent = PendingIntent.getActivity(

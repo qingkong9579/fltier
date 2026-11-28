@@ -110,7 +110,35 @@ class CoreController extends ChangeNotifier {
     // 界面会显示"未连接"而实际在跑，且 stop() 因 _running == null 直接返回，
     // 用户点停止没有任何反应。这里按 prefs 里记录的运行态把它接续回来。
     await _recoverRunningState();
+    // 磁贴可能在我们起来之前就写下了动作
+    await applyPendingTileAction();
     notifyListeners();
+  }
+
+  /// 执行磁贴留下的动作。
+  ///
+  /// 磁贴只写标记、不启停任何东西（见 TileState 的注释），真正的启动
+  /// 走这里 —— 与用户点界面按钮完全同一条路径，所以 DHCP 等待、残留
+  /// 实例清理、状态登记都只有一份实现。
+  Future<void> applyPendingTileAction() async {
+    final action = await _client.consumeTileAction();
+    if (action == null) return;
+
+    if (action == 'stop') {
+      await stop();
+      return;
+    }
+
+    // start：已在运行就什么都不做，避免重复启动撞 already exists
+    if (_running != null || _vpnRunning) return;
+    final config = _store?.lastRunningId == null
+        ? _configs.firstOrNull
+        : _configs
+                .where((c) => c.instanceId == _store!.lastRunningId)
+                .firstOrNull ??
+            _configs.firstOrNull;
+    if (config == null) return;
+    await start(config);
   }
 
   /// VPN 被外部停掉（磁贴、通知按钮、系统回收）时的收尾。

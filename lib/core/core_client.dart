@@ -56,6 +56,17 @@ class CoreClient {
 
   Future<CoreResult> listInstances() => _invoke('listInstances');
 
+  /// 取走磁贴留下的待办动作（start / stop），没有则返回 null。
+  ///
+  /// 磁贴本身不启停任何东西，只写这一条动作，由这里消费后走正常的
+  /// start()/stop()，保证只有一条启动路径。
+  Future<String?> consumeTileAction() async {
+    final res = await _invoke('consumeTileAction');
+    if (!res.ok) return null;
+    final v = res.json;
+    return (v == null || v.isEmpty) ? null : v;
+  }
+
   /// 把当前统计推给前台服务，用于刷新系统通知。
   ///
   /// 复用 Flutter 已解析好的数据，避免原生侧再轮询一遍 collectNetworkInfos。

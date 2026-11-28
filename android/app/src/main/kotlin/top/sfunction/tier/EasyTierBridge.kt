@@ -26,10 +26,18 @@ class EasyTierBridge(private val activity: MainActivity) {
     private var configServerCallback: ConfigServerEventCallback? = null
 
     fun onMethodCall(
+        context: android.content.Context?,
         call: MethodCall,
         result: MethodChannel.Result,
         emit: (String) -> Unit,
     ) {
+        // 磁贴动作：纯 prefs 读写，不依赖核心
+        if (call.method == "consumeTileAction") {
+            val action = context?.let { TileState.consumePendingAction(it) }
+            result.success(mapOf("ok" to true, "json" to action))
+            return
+        }
+
         // 通知统计不碰核心，放行到 native 检查之前：
         // 服务在跑但 native 尚未就绪时也该能刷新通知
         if (call.method == "pushStats") {

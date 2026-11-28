@@ -75,9 +75,9 @@ class EasyTierVpnService : VpnService() {
         val stopAction = intent?.getBooleanExtra("stop_vpn", false) ?: false
         if (stopAction) {
             Log.i(TAG, "Stop command received")
-            // 顺带清共享状态：磁贴可能只发了 stop_vpn，
-            // 若这里不清，下次磁贴仍会认为有网络在跑
-            TileState.markStopped(this)
+            // 只停服务本身。核心实例与 prefs 由发起方清理：
+            // 遥控器模式下停止一定来自 CoreController.stop()，
+            // 它已经调过 deleteInstance 并清空了状态。
             cleanup()
             stopSelf()
             return START_NOT_STICKY

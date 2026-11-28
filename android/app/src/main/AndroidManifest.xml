@@ -74,14 +74,6 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- 磁贴的中转页面：透明、无动画，用户只看到通知面板收起 -->
-        <activity
-            android:name=".QuickActionActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 </application>
 
     <queries>

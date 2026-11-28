@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, EasyTierBridge.CHANNEL)
             .setMethodCallHandler { call, reply ->
-                bridge.onMethodCall(call, reply) { json ->
+                bridge.onMethodCall(this@MainActivity, call, reply) { json ->
                     runOnUiThread { eventSink?.success(json) }
                 }
             }

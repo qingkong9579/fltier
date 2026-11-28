@@ -31,7 +31,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   var _index = 0;
   final _core = CoreController();
   var _ready = false;
@@ -84,6 +84,9 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void initState() {
+    // 磁贴会把应用拉到前台再执行动作（遥控器模式）。应用已经在运行
+    // 时 initState 不会再跑，只能靠生命周期回调补一次消费。
+    WidgetsBinding.instance.addObserver(this);
     super.initState();
     _core.addListener(_onCoreChanged);
     _core.init().then((_) {
@@ -93,6 +96,14 @@ class _HomePageState extends State<HomePage> {
       debugPrint('INIT_FAILED: $e');
       debugPrint('$st');
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _core.applyPendingTileAction();
+    }
   }
 
   @override
@@ -108,6 +119,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _core.removeListener(_onCoreChanged);
     _core.dispose();
     super.dispose();
