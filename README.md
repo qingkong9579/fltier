@@ -11,6 +11,23 @@ EasyTier 的 Android 客户端，用 Flutter + [prism_ui](https://github.com/che
 **GPL-3.0**。项目依赖的 prism_ui 与参照的 FlClash 都是 GPL-3.0，
 因此本项目也必须是 GPL-3.0。完整文本见 [LICENSE](LICENSE)。
 
+## 截图
+
+<div align="center">
+
+<table>
+<tr>
+<td><img src="screenshots/dashboard.png" width="230" /><br /><sub>仪表盘 · 连接状态与实时速率</sub></td>
+<td><img src="screenshots/peers.png" width="230" /><br /><sub>对端 · 延迟与丢包</sub></td>
+<td><img src="screenshots/settings.png" width="230" /><br /><sub>设置 · 主题与液态玻璃</sub></td>
+</tr>
+</table>
+
+<img src="screenshots/notification.png" width="700" /><br />
+<sub>连接状态通知 · 虚拟 IP 与实时速率</sub>
+
+</div>
+
 ## 功能
 
 | 模块 | 说明 |
