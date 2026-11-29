@@ -290,6 +290,55 @@ class AppStrings {
       );
   String get maskedDots => '••••••';
 
+
+  // ---- 高级设置补充 ----
+  String get encryptionAlgo => _t('加密算法', 'Encryption');
+  String get mtuLabel => _t('MTU', 'MTU');
+  String get devName => _t('网卡名', 'Device name');
+  String get devNameHint => _t('留空则自动选择', 'Picked automatically when empty');
+  String get bindDevice => _t('绑定网卡', 'Bind device');
+  String get bindDeviceHint => _t('关闭可在部分网络下避免收发失败', 'Disabling can help on some networks');
+  String get multiThread => _t('多线程', 'Multithreaded');
+  String get multiThreadHint => _t('关闭可降低 CPU 占用', 'Disable to lower CPU use');
+  String get latencyFirst => _t('延迟优先', 'Latency first');
+  String get latencyFirstHint => _t('优先选低延迟路径', 'Prefer the lowest-latency path');
+  String get enableIpv6 => _t('IPv6', 'IPv6');
+  String get enableIpv6Hint => _t('关闭则只用 IPv4', 'Off means IPv4 only');
+  String get encryptionEnable => _t('加密', 'Encryption');
+  String get encryptionHint => _t('关闭后流量不再加密', 'Traffic is sent unencrypted when off');
+  String get privateMode => _t('私有模式', 'Private mode');
+  String get privateModeHint => _t('拒绝未授权的节点接入', 'Refuse peers that are not authorised');
+  String get exitNode => _t('作为出口节点', 'Act as exit node');
+  String get exitNodeHint => _t('让其他节点经本机访问公网', 'Let other peers reach the internet through this node');
+  String get relayAllRpc => _t('中继所有 RPC', 'Relay all RPC');
+  String get relayAllRpcHint => _t('经本机转发节点间管理请求', 'Forward management calls between peers');
+  String get udpBroadcastRelay => _t('UDP 广播中继', 'UDP broadcast relay');
+  String get udpBroadcastRelayHint => _t('转发局域网广播报文', 'Relay LAN broadcast packets');
+  String get holePunching => _t('打洞', 'Hole punching');
+  String get disableTcpHolePunching => _t('禁用 TCP 打洞', 'Disable TCP hole punching');
+  String get disableUdpHolePunching => _t('禁用 UDP 打洞', 'Disable UDP hole punching');
+  String get disableSymHolePunching => _t('禁用对称 NAT 打洞', 'Disable symmetric-NAT hole punching');
+  String get disableUpnp => _t('禁用 UPnP', 'Disable UPnP');
+  String get disableUpnpHint => _t('不向路由器申请端口映射', 'Do not ask the router for a port mapping');
+  String get p2pGroup => _t('P2P', 'P2P');
+  String get disableP2p => _t('禁用 P2P', 'Disable P2P');
+  String get p2pOnly => _t('仅 P2P', 'P2P only');
+  String get p2pOnlyHint => _t('不经过中继', 'Never relay through another peer');
+  String get lazyP2p => _t('惰性 P2P', 'Lazy P2P');
+  String get needP2p => _t('必须 P2P', 'Require P2P');
+  String get recvLimit => _t('接收限速', 'Receive limit');
+  String get recvLimitHint => _t('单位 bps，留空不限', 'In bps; empty means unlimited');
+  String get kcpQuic => _t('KCP / QUIC', 'KCP / QUIC');
+  String get enableKcpProxy => _t('KCP 代理', 'KCP proxy');
+  String get disableKcpInput => _t('拒绝 KCP 接入', 'Refuse KCP inbound');
+  String get enableQuicProxy => _t('QUIC 代理', 'QUIC proxy');
+  String get disableQuicInput => _t('拒绝 QUIC 接入', 'Refuse QUIC inbound');
+  String get fecKcp => _t('KCP 启用 FEC', 'FEC for KCP');
+  String get fecQuic => _t('QUIC 启用 FEC', 'FEC for QUIC');
+  String get listenersLabel => _t('监听地址', 'Listeners');
+  String get mappedListeners => _t('映射监听地址', 'Mapped listeners');
+  String get mappedListenersHint => _t('公网地址与本地端口的映射', 'Public address mapped to a local port');
+
   // ---- 补漏 ----
   String staticRecords(int n) => _t('静态记录 $n 条', '$n static records');
   String clientN(int n) => _t('客户端 $n', 'Client $n');

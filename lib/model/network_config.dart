@@ -141,7 +141,7 @@ class NetworkConfig {
     this.dhcp = true,
     this.virtualIpv4 = '10.144.144.1/24',
     this.peerUrls = const [],
-    this.listenerUrls = const ['tcp://0.0.0.0:11010', 'udp://0.0.0.0:11010'],
+    this.listenerUrls = defaultListenerUrls,
     this.mappedListeners = const [],
     this.proxyCidrs = const [],
     this.exitNodes = const [],
@@ -198,6 +198,21 @@ class NetworkConfig {
   final bool dhcp;
   final String virtualIpv4;
   final List<String> peerUrls;
+  /// 新配置默认监听的全部协议。
+  ///
+  /// 覆盖 EasyTier 支持的传输方式，让任意对端都能用最合适的协议连进来；
+  /// 端口沿用上游惯例：11010 给 tcp/udp，11011 给 wg/ws，11012 给 wss/quic，
+  /// 11013 给 faketcp。端口不重复，避免同端口绑定两次。
+  static const defaultListenerUrls = <String>[
+    'tcp://0.0.0.0:11010',
+    'udp://0.0.0.0:11010',
+    'wg://0.0.0.0:11011',
+    'ws://0.0.0.0:11011/',
+    'wss://0.0.0.0:11012/',
+    'quic://0.0.0.0:11012',
+    'faketcp://0.0.0.0:11013',
+  ];
+
   final List<String> listenerUrls;
   final List<String> mappedListeners;
   final List<String> proxyCidrs;
